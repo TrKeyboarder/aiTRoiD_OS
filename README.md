@@ -794,6 +794,15 @@ place ahead of one that holds the CPU for long stretches (dex2oat, a build in th
 Ryzen 5 5600G it took the p90 scheduling latency under load from 1430 µs to 55 µs (#98).
 `echo 0 > /proc/sys/kernel/sched_bore` (root) turns it off until the next boot, for an A/B on one kernel.
 
+**MGLRU** (`kernel/patches/0101`, three commits from CachyOS's 7.2/fixes branch, by Baolin Wang): MGLRU
+(on in Fedora's config) reclaimed the code pages of running programs after one use, where the classic LRU
+keeps them, so under memory pressure an app's code was read back from disk on its next frame. Mapped
+executable pages are now promoted after their first use. No option: it changes how MGLRU reclaims.
+
+**TCP BBR**, opt-in (`kernel/config.d/bbr.config`): built in, cubic stays the default.
+`setprop persist.vendor.pc.tcp_bbr 1` switches to BBR, `0` back to cubic, and the choice is kept across
+reboots. It only paces what this PC sends.
+
 ## Ad blocking
 
 Settings > Network & internet > Ad blocking blocks ad and tracker domains in every app, from the block lists you

@@ -60,6 +60,17 @@ class FragmentsTest(unittest.TestCase):
         self.assertEqual(FRAGMENTS['bore'], {'CONFIG_SCHED_BORE': 'y'})
         self.assertTrue(list((HERE / 'patches').glob('0100-sched-BORE-*.patch')))
 
+    def test_bbr_is_built_in_but_cubic_stays_the_default(self):
+        # rootdir/init.pc.tuning.rc switches to it only when persist.vendor.pc.tcp_bbr=1.
+        self.assertEqual(FRAGMENTS['bbr'], {'CONFIG_TCP_CONG_BBR': 'y'})
+        self.assertEqual(read(HERE / 'fedora-7.2.config')['CONFIG_DEFAULT_TCP_CONG'], '"cubic"')
+
+    def test_mglru_stays_on_for_its_patch(self):
+        # kernel/patches/0101 changes MGLRU's reclaim; Fedora's config has MGLRU on, nothing to add.
+        fedora = read(HERE / 'fedora-7.2.config')
+        self.assertEqual((fedora['CONFIG_LRU_GEN'], fedora['CONFIG_LRU_GEN_ENABLED']), ('y', 'y'))
+        self.assertTrue(list((HERE / 'patches').glob('0101-mm-mglru-*.patch')))
+
 
 if __name__ == '__main__':
     unittest.main()

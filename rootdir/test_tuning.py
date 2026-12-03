@@ -35,6 +35,20 @@ class ZramTest(unittest.TestCase):
         self.assertIn("CONFIG_ZRAM=y\n", (DEVICE / "kernel/config.d/zram.config").read_text())
 
 
+class TcpBbrTest(unittest.TestCase):
+    def test_opt_in_and_back(self):
+        self.assertEqual(block("on property:persist.vendor.pc.tcp_bbr=1"),
+                         "    write /proc/sys/net/ipv4/tcp_congestion_control bbr")
+        self.assertEqual(block("on property:persist.vendor.pc.tcp_bbr=0"),
+                         "    write /proc/sys/net/ipv4/tcp_congestion_control cubic")
+
+    def test_nothing_else_switches_it(self):
+        self.assertEqual(RC.count("tcp_congestion_control bbr"), 1)
+
+    def test_the_kernel_has_bbr_built_in(self):
+        self.assertIn("CONFIG_TCP_CONG_BBR=y\n", (DEVICE / "kernel/config.d/bbr.config").read_text())
+
+
 class InstallTest(unittest.TestCase):
     def test_init_reads_it_beside_init_pc_rc(self):
         # init reads every .rc in /vendor/etc/init; init.pc.rc (in init/hw) stays as it is.
