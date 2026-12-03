@@ -128,6 +128,33 @@ Host tools: AOSP's prebuilts plus `grub2-mkimage` (Fedora's grub2 2.12 with `--s
 On a 32 GB machine Soong's analysis needs help: a large zstd zram, `GOGC=50 GOMEMLIMIT=20GiB`, and the
 `PRODUCT_SOURCE_ROOT_DIRS` exclusions in `device.mk` (other platforms' trees).
 
+### Trying a kernel without building Android
+
+The kernel builds without the Android tree, on any Linux machine (an ARM one too, cross-compiling); then
+`iso/remaster_iso.py` puts it and its modules into an official ISO, without root:
+
+```sh
+# the tree build_kernel.sh expects: kernel/pc (the kernel source as a git repository),
+# kernel/configs/b/android-6.12/android-base.config, external/linux-surface/patches/7.2, this repository
+# in device/pc/pc_x86_64. On aarch64, also ARCH=x86_64 KERNEL_CLANG=/usr/bin (Debian's clang 18 does).
+PC_SECUREBOOT_KEYS=~/keys device/pc/pc_x86_64/kernel/build_kernel.sh all
+sbsign --key ~/keys/pc-secureboot.key --cert ~/keys/pc-secureboot.crt \
+    --output bzImage.signed out/kernel-pc/arch/x86/boot/bzImage
+device/pc/pc_x86_64/iso/remaster_iso.py lineage-pc-gapps-<date>.iso lineage-pc-test.iso \
+    --kernel bzImage.signed --key ~/keys/pc-secureboot.der \
+    --modules out/kernel-pc/modules-install/lib/modules/<release>
+```
+
+It replaces the kernel, and the modules in `system.img` with their indexes (`modules.dep`, `.alias`,
+`.softdep`, `.load`, written as the Android build writes them: run on the official kernel's own modules,
+it gives back the official files byte for byte). Everything else stays: boot records, volume name, date
+and UUID, GRUB and its menu. A change on the Android side still needs the Android build.
+
+With Secure Boot on, GRUB is still the official one: `--key` puts your key beside it as
+`ENROLL_THIS_KEY_TOO_kernel.der`, and `SECURE_BOOT.txt` says to enroll both in MokManager. Without
+`--key`, the kernel must be signed with the key that signed the ISO's GRUB. A system installed from this
+ISO still takes the official updates, which put the official kernel back.
+
 ### Mesa host tools
 
 Mesa 26's Intel drivers precompile OpenCL shaders with `mesa_clc` and `vtn_bindgen2`. Build them on the
