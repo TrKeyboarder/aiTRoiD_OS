@@ -775,6 +775,40 @@ separated, empty without EPP or platform profile), `vendor.pc.power.charge_limit
 be set) and `vendor.pc.power.charge_limit_fixed` (the fixed cap, when that is all there is). SELinux:
 `pc_power_settings_prop` (system_ext public, set by `system_app`) and `vendor_pc_power_prop` (vendor).
 
+## Kernel tuning
+
+Changes taken from CachyOS for memory and scheduling, one at a time (#98): each has its own config fragment
+in `kernel/config.d/` (merged after `pc.config` and checked like it), its own block in
+`rootdir/init.pc.tuning.rc`, and its own kernel patch when it needs one, so it can be measured and
+reverted on its own. None of them changes the CPU baseline: the kernel still starts on every x86_64 CPU.
+
+**zram**: compressed swap in RAM, half the RAM's size, compressed with zstd (`kernel/config.d/zram.config`,
+`rootdir/fstab.zram`). Before, the kernel built zram as a module and nothing set up swap: lmkd killed
+cached apps as soon as RAM ran out. Now their memory is compressed first, which matters most on the 4 GB
+PCs. zram is built in, so `/dev/block/zram0` exists when init runs `swapon_all` at `late-fs`.
+`cat /proc/swaps` shows it.
+
+**BORE** (Burst-Oriented Response Enhancer, `kernel/patches/0100`, `kernel/config.d/bore.config`): EEVDF
+with a burst score per task, so a task that runs in short bursts (an app's UI thread, input) keeps its
+place ahead of one that holds the CPU for long stretches (dex2oat, a build in the Linux terminal). On a
+Ryzen 5 5600G it took the p90 scheduling latency under load from 1430 µs to 55 µs (#98).
+`echo 0 > /proc/sys/kernel/sched_bore` (root) turns it off until the next boot, for an A/B on one kernel.
+
+**MGLRU** (`kernel/patches/0101`, three commits from CachyOS's 7.2/fixes branch, by Baolin Wang): MGLRU
+(on in Fedora's config) reclaimed the code pages of running programs after one use, where the classic LRU
+keeps them, so under memory pressure an app's code was read back from disk on its next frame. Mapped
+executable pages are now promoted after their first use. No option: it changes how MGLRU reclaims.
+
+**TCP BBR**, opt-in (`kernel/config.d/bbr.config`): built in, cubic stays the default.
+`setprop persist.vendor.pc.tcp_bbr 1` switches to BBR, `0` back to cubic, and the choice is kept across
+reboots. It only paces what this PC sends.
+
+**amd-pstate** (`kernel/patches/0102`, five commits from CachyOS's 7.2/amd-pstate branch): fixes to how
+the driver caches the EPP value, and a per-core EPP boost, off by default. With `amd_pstate.epp_boost=1` on
+the command line (or `1` in `/sys/module/amd_pstate/parameters/epp_boost`), a core that stays at least half
+busy gets EPP `performance`, and the policy's EPP comes back 300 ms after it calms down. The policy's EPP
+is still the one the Power HAL writes, so the profiles keep working. Active mode, MSR-based Ryzens only.
+
 ## Ad blocking
 
 Settings > Network & internet > Ad blocking blocks ad and tracker domains in every app, from the block lists you

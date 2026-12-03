@@ -70,12 +70,20 @@ surface_expected "$EXPECTED"
 surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
 rm -rf "$EXPECTED"
 python3 "$HERE/kconfig.py" signing "$OUT/signing.config" "$SIGNING_KEY"
+# Tuning fragments (kernel/config.d/*.config, in name order), after pc.config: one file per change, so
+# each one can be measured and reverted on its own.
+FRAGMENTS=()
+for fragment in "$HERE"/config.d/*.config; do
+    [[ -f $fragment ]] && FRAGMENTS+=("$fragment")
+done
 python3 "$HERE/kconfig.py" merge "$OUT/.config" "$HERE/fedora-7.2.config" "$REQUIRED" "$HERE/pc.config" \
-    "$OUT/signing.config"
+    "${FRAGMENTS[@]}" "$OUT/signing.config"
 env PATH="$CLANG:$PATH" "${MAKE[@]}" olddefconfig >/dev/null
 python3 "$HERE/kconfig.py" check "$REQUIRED" "$OUT/.config" "$HERE/not-applicable.txt"
-# Our own fragment too: a dependency can silently turn a =y into =m.
-python3 "$HERE/kconfig.py" check "$HERE/pc.config" "$OUT/.config"
+# Our own fragments too: a dependency can silently turn a =y into =m.
+for fragment in "$HERE/pc.config" "${FRAGMENTS[@]}"; do
+    python3 "$HERE/kconfig.py" check "$fragment" "$OUT/.config"
+done
 python3 "$HERE/kconfig.py" check "$OUT/signing.config" "$OUT/.config"
 [[ ${1:-all} == config ]] && exit 0
 env PATH="$CLANG:$PATH" "${MAKE[@]}" -j"$JOBS" bzImage modules
