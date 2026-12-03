@@ -775,6 +775,19 @@ separated, empty without EPP or platform profile), `vendor.pc.power.charge_limit
 be set) and `vendor.pc.power.charge_limit_fixed` (the fixed cap, when that is all there is). SELinux:
 `pc_power_settings_prop` (system_ext public, set by `system_app`) and `vendor_pc_power_prop` (vendor).
 
+## Kernel tuning
+
+Changes taken from CachyOS for memory and scheduling, one at a time (#98): each has its own config fragment
+in `kernel/config.d/` (merged after `pc.config` and checked like it), its own block in
+`rootdir/init.pc.tuning.rc`, and its own kernel patch when it needs one, so it can be measured and
+reverted on its own. None of them changes the CPU baseline: the kernel still starts on every x86_64 CPU.
+
+**zram**: compressed swap in RAM, half the RAM's size, compressed with zstd (`kernel/config.d/zram.config`,
+`rootdir/fstab.zram`). Before, the kernel built zram as a module and nothing set up swap: lmkd killed
+cached apps as soon as RAM ran out. Now their memory is compressed first, which matters most on the 4 GB
+PCs. zram is built in, so `/dev/block/zram0` exists when init runs `swapon_all` at `late-fs`.
+`cat /proc/swaps` shows it.
+
 ## Ad blocking
 
 Settings > Network & internet > Ad blocking blocks ad and tracker domains in every app, from the block lists you
