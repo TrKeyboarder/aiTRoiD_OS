@@ -55,6 +55,11 @@ class FragmentsTest(unittest.TestCase):
         # Fedora's config builds the zstd backend; the default compressor needs it.
         self.assertEqual(read(HERE / 'fedora-7.2.config')['CONFIG_ZRAM_BACKEND_ZSTD'], 'y')
 
+    def test_bore_is_built_in(self):
+        # Its option comes from kernel/patches/0100; sysctl kernel.sched_bore switches it at run time.
+        self.assertEqual(FRAGMENTS['bore'], {'CONFIG_SCHED_BORE': 'y'})
+        self.assertTrue(list((HERE / 'patches').glob('0100-sched-BORE-*.patch')))
+
 
 if __name__ == '__main__':
     unittest.main()

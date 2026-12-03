@@ -788,6 +788,12 @@ cached apps as soon as RAM ran out. Now their memory is compressed first, which 
 PCs. zram is built in, so `/dev/block/zram0` exists when init runs `swapon_all` at `late-fs`.
 `cat /proc/swaps` shows it.
 
+**BORE** (Burst-Oriented Response Enhancer, `kernel/patches/0100`, `kernel/config.d/bore.config`): EEVDF
+with a burst score per task, so a task that runs in short bursts (an app's UI thread, input) keeps its
+place ahead of one that holds the CPU for long stretches (dex2oat, a build in the Linux terminal). On a
+Ryzen 5 5600G it took the p90 scheduling latency under load from 1430 µs to 55 µs (#98).
+`echo 0 > /proc/sys/kernel/sched_bore` (root) turns it off until the next boot, for an A/B on one kernel.
+
 ## Ad blocking
 
 Settings > Network & internet > Ad blocking blocks ad and tracker domains in every app, from the block lists you
