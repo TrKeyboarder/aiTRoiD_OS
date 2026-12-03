@@ -28,6 +28,13 @@ class TuningPatchesTest(unittest.TestCase):
                 files = re.findall(r'^diff --git a/(\S+)', patch.read_text(), re.M)
                 self.assertEqual(len(files), len(set(files)))
 
+    def test_amd_pstate_epp_boost_is_off_by_default(self):
+        # amd_pstate.epp_boost=1 (command line or /sys/module/amd_pstate/parameters) turns it on.
+        [patch] = (HERE / 'patches').glob('0102-cpufreq-amd-pstate-*.patch')
+        text = patch.read_text()
+        self.assertIn('+static bool epp_boost __read_mostly;\n', text)
+        self.assertIn('+module_param_cb(epp_boost, &epp_boost_param_ops, &epp_boost, 0644);', text)
+
 
 if __name__ == '__main__':
     unittest.main()

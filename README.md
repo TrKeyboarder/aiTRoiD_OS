@@ -803,6 +803,12 @@ executable pages are now promoted after their first use. No option: it changes h
 `setprop persist.vendor.pc.tcp_bbr 1` switches to BBR, `0` back to cubic, and the choice is kept across
 reboots. It only paces what this PC sends.
 
+**amd-pstate** (`kernel/patches/0102`, five commits from CachyOS's 7.2/amd-pstate branch): fixes to how
+the driver caches the EPP value, and a per-core EPP boost, off by default. With `amd_pstate.epp_boost=1` on
+the command line (or `1` in `/sys/module/amd_pstate/parameters/epp_boost`), a core that stays at least half
+busy gets EPP `performance`, and the policy's EPP comes back 300 ms after it calms down. The policy's EPP
+is still the one the Power HAL writes, so the profiles keep working. Active mode, MSR-based Ryzens only.
+
 ## Ad blocking
 
 Settings > Network & internet > Ad blocking blocks ad and tracker domains in every app, from the block lists you
