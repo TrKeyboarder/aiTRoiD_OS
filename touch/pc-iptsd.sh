@@ -16,6 +16,12 @@
 # device comes back under an old hidraw name. Between changes a round costs one glob, and no
 # iptsd-check-device opens the node iptsd is reading. As long as nothing is found, the nodes are still
 # checked once every ten rounds, so a node that answers late is not missed until the next suspend.
+# The ithc driver (Surface Pro 8/9 and later) also makes three input devices of its own ("Intel Touch Host
+# Controller", "... Touchscreen", "... Stylus") that duplicate what iptsd provides. InputReader keeps them
+# open and their wakeup sources abort every s2idle attempt (#129), so each round that checks the nodes
+# also inhibits them (inhibited=1: the device is still there, but nobody reads it and it no longer
+# wakes the PC). ithc resets on resume and brings them back as new, uninhibited inputN, which changes
+# the list of HID devices and so starts a new round of checks.
 #   pc-iptsd.sh [SYSFS] [CHECK] [SECONDS]   (default /sys, /vendor/bin/iptsd-check-device and 3)
 sysfs=${1:-/sys}
 check=${2:-/vendor/bin/iptsd-check-device}
@@ -35,6 +41,16 @@ is_known() {
 
 is_node() {
     [ -e "$sysfs/class/hidraw/${1##*/}" ] && "$check" --quiet --type="$2" "$1"
+}
+
+inhibit_ithc_inputs() {
+    for input in "$sysfs"/class/input/input*; do
+        [ -e "$input/inhibited" ] || continue
+        read -r name 2>/dev/null < "$input/name"
+        case "$name" in "Intel Touch Host Controller"*) ;; *) continue ;; esac
+        read -r inhibited 2>/dev/null < "$input/inhibited"
+        [ "$inhibited" = "1" ] || echo 1 > "$input/inhibited" 2>/dev/null
+    done
 }
 
 touchscreen=
@@ -57,6 +73,7 @@ while :; do
     [ "$scans" -gt 0 ] || { sleep "$interval"; continue; }
     scans=$((scans - 1))
     skipped=0
+    inhibit_ithc_inputs
     [ -n "$touchscreen" ] && ! is_node "$touchscreen" touchscreen && touchscreen=
     [ -n "$touchpad" ] && ! is_node "$touchpad" touchpad && touchpad=
     present=
