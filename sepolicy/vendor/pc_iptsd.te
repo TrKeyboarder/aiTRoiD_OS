@@ -18,7 +18,3 @@ set_prop(pc_iptsd, vendor_iptsd_prop)
 # /sys/power/wake_lock, with a timeout, while iptsd starts on a node it has not seen (#61).
 allow pc_iptsd sysfs_wake_lock:file rw_file_perms;
 allow pc_iptsd self:global_capability2_class_set block_suspend;
-
-# /sys/class/input/inputN/inhibited of ithc's own input devices (they duplicate iptsd's and keep the PC
-# from suspending, #129).
-allow pc_iptsd sysfs:file w_file_perms;
