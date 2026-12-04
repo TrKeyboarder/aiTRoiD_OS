@@ -186,13 +186,21 @@ def own_overlay(image, stage, base):
                    check=True)
 
 
+def find_label(labels, entry):
+    """A file the base does not have (a patch adding one) takes the label of its closest folder in the base:
+    a new file in vendor/etc/permissions is vendor_configs_file like its neighbours, not system_file."""
+    for path in [entry, *(str(parent) for parent in Path(entry).parents)]:
+        if labels.get(path):
+            return labels[path]
+    return DEFAULT_LABEL
+
+
 def label_overlay(image, stage, base):
     """Gives every file and folder of the overlay the label it has in the base system, as the build would.
     Without labels a patch's files read as unlabeled, which only works while SELinux is permissive."""
     entries = ['/'] + [f'/{path.relative_to(stage)}' for path in sorted(stage.rglob('*'))]
     labels = read_labels(base, entries)
-    commands = ''.join(f'ea_set "{entry}" security.selinux "{labels.get(entry) or DEFAULT_LABEL}"\n'
-                       for entry in entries)
+    commands = ''.join(f'ea_set "{entry}" security.selinux "{find_label(labels, entry)}"\n' for entry in entries)
     subprocess.run(['debugfs', '-w', '-f', '-', str(image)], input=commands, capture_output=True, text=True,
                    check=True)
 
