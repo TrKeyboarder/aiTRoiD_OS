@@ -11,7 +11,7 @@ an existing partition and booted through GRUB, in the spirit of Android-x86 and 
 | Kernel | upstream 7.2 with Fedora's config + Android requirements, built with AOSP clang |
 | Graphics | Mesa (radeonsi, iris, crocus, r600, nouveau, virgl, svga, softpipe; RADV, ANV, venus), minigbm on Mesa's GBM, drm_hwcomposer; virgl checked in QEMU/KVM (`virtio-vga-gl`); VMware and VirtualBox need their SVGA with 3D acceleration on (VirtualBox: VMSVGA) |
 | Boot | `pc-init` initrd (folder install, live ISO); the live ISO boots to the desktop in QEMU/KVM; UEFI Secure Boot through shim + MOK checked in QEMU (shim, GRUB, signed kernel) |
-| HALs | AOSP software HALs, AIDL audio over ALSA, Wi-Fi (nl80211), Bluetooth with the profiles of a PC, USB cameras, IIO sensors (accelerometer, light), our Power HAL. They start in QEMU; real hardware is tested one PC at a time, see [Tested devices](#tested-devices) |
+| HALs | AOSP software HALs, AIDL audio over ALSA, Wi-Fi (nl80211), Bluetooth with the profiles of a PC, USB cameras, IIO sensors (accelerometer, gyroscope, magnetometer, rotation vector, light), our Power HAL. They start in QEMU; real hardware is tested one PC at a time, see [Tested devices](#tested-devices) |
 | Installer | `PcInstaller` app + `pc-installd` root service ([packages/apps/PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller)), UEFI and BIOS, install, update (also from a USB drive on an installed system) and removal; GRUB's BIOS boot sector checked in QEMU, Android not yet booted |
 | Desktop UI | [vendor/pc/ui](https://github.com/mateusseiboth/android_vendor_pc_ui) + `pc` branches of frameworks/base and Launcher3; runs in QEMU/KVM (screenshots below) |
 | Linux terminal | **Terminal** runs Linux containers (Debian, Ubuntu, Fedora, Arch...) through the root service `pc-containerd`, with an Android shell; Linux apps open as windows through PcWayland |
@@ -455,7 +455,10 @@ devices under `/sys/bus/hid/devices` has changed, and for ten rounds after that 
 as long as no node is found). A node it has not seen before keeps the PC awake for 15
 seconds (a wake lock with a timeout, once per node): iptsd switches IPTS to its multitouch mode as it starts,
 and a suspend attempt in the middle left the touch screen dead until the next resume (#61). `touch/pc-iptsd.rc` (re)starts `iptsd-touchscreen` (or `iptsd-touchpad`) on every change, as the `system` user (the hidraw nodes and `/dev/uinput` are `system`'s), in
-the `iptsd` SELinux domain. Other PCs skip it at once. Device presets come from
+the `iptsd` SELinux domain. Other PCs skip it at once. The ithc driver (Surface Pro 8/9 and later) also makes three input devices of its
+own (`Intel Touch Host Controller`, `... Touchscreen`, `... Stylus`) that duplicate iptsd's: their wakeup sources
+abort every suspend attempt, so the script sets `inhibited` to 1 on them in every round that checks the nodes,
+which includes the one after each resume, when ithc brings them back as new devices (#129). Device presets come from
 `/vendor/etc/iptsd/presets`; a `.conf` file dropped in `/data/vendor/iptsd` tunes a device without a new
 build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `iptsd`.
 
@@ -469,6 +472,11 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   rotation of a PC that has an accelerometer; one without keeps the rotation the user chose),
   and a light sensor feeds adaptive brightness (`config_automatic_brightness_available` and a lux curve in
   vendor/pc/ui's framework overlay; Settings offers Adaptive brightness only on a PC with a light sensor, #93).
+  A gyroscope (`in_anglvel_*`, rad/s), a magnetometer (`in_magn_*`, gauss converted to microtesla, x100) and a
+  rotation vector (`in_rot_quaternion_raw`, a normalized quaternion in x, y, z, w order) are listed when the
+  device has them, as on the Surface's HID sensor hub; the gyroscope and magnetometer use the same mount matrix
+  as the accelerometer. The HAL only checks that the channel files exist while it enumerates (reading a HID
+  sensor that is powered off can block for 5 s each) and reads values once a sensor is activated (#128).
   A PC without them lists no sensors.
   When the driver or ACPI gives no mount matrix, or a wrong one, `persist.vendor.pc.sensors.accel_mount_matrix`
   sets it in the sysfs file's format (`x1, y1, z1; x2, y2, z2; x3, y3, z3`, finite numbers), e.g.
@@ -938,7 +946,7 @@ Not started, in rough order:
 | `gbm_mesa_wrapper/` | builds minigbm's wrapper around Mesa's GBM |
 | `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
 | `terminal/` | KVM detection (`pc-hypervisor.sh`) and default permissions for the AVF terminal |
-| `sensors/`, `lights/` | the sensors HAL (IIO accelerometer and light sensor) and the backlight HAL |
+| `sensors/`, `lights/` | the sensors HAL (IIO accelerometer, gyroscope, magnetometer, rotation vector and light sensor) and the backlight HAL |
 | `codec2/` | hardware video: `bridge/` (cros-codecs' VA-API decoders behind a C interface), `encoder/` (H.264 on libva) and `service/`, the Codec2 HAL on top of both. `pc_vadec_try` and `pc_vaenc_try` try a driver without it |
 | `touch/` | `pc-iptsd`: iptsd for Surface touch screens and pens |
 | `patches/` | fixes for projects we do not fork, applied by `apply.sh` |
