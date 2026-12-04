@@ -834,6 +834,10 @@ cached apps as soon as RAM ran out. Now their memory is compressed first, which 
 PCs. zram is built in, so `/dev/block/zram0` exists when init runs `swapon_all` at `late-fs`.
 `cat /proc/swaps` shows it.
 
+**No swap read-ahead** (`vm.page-cluster 0`, as in CachyOS): zram has no seek time, so reading 8 pages for
+every one needed only takes memory. On a Celeron N4100 with 8 GB and 80% of the RAM taken, no app was
+killed in 15 relaunches (3 with the default).
+
 **BORE** (Burst-Oriented Response Enhancer, `kernel/patches/0100`, `kernel/config.d/bore.config`): EEVDF
 with a burst score per task, so a task that runs in short bursts (an app's UI thread, input) keeps its
 place ahead of one that holds the CPU for long stretches (dex2oat, a build in the Linux terminal). On a
