@@ -1,0 +1,139 @@
+From: LineageOS for PCs (Telegram report, Fujitsu arrows Tab)
+Subject: [PATCH] ACPI: button: a wake alarm no longer turns the screen on
+
+After every resume the power button reported KEY_WAKEUP, and Android turns
+the screen on for it, whatever woke the PC. A wake alarm (the lock screen's
+5 s "lock after timeout" timer, a sync) then lit the screen a few seconds
+after it went off, again and again, on a Fujitsu arrows Tab in S3.
+
+The key now goes out a moment after resume, once the device that woke the
+PC has counted its wakeup event, and only when something else than the
+clock (the RTC or alarmtimer) did: the power button, a key, the mouse,
+the lid, or a wake no source recorded still light the screen.
+---
+--- a/drivers/acpi/button.c
++++ b/drivers/acpi/button.c
+@@ -20,6 +20,9 @@
+ #include <linux/acpi.h>
+ #include <linux/dmi.h>
+ #include <linux/platform_device.h>
++#include <linux/devm-helpers.h>
++#include <linux/pm_wakeup.h>
++#include <linux/rtc.h>
+ #include <acpi/button.h>
+ 
+ #define ACPI_BUTTON_CLASS		"button"
+@@ -182,6 +185,10 @@
+ 	bool suspended;
+ 	bool lid_state_initialized;
+ 	bool gpe_enabled;
++	/* Wakeup events counted before suspend: the clock's alarms, and every other device's. */
++	unsigned long clock_wakeups;
++	unsigned long other_wakeups;
++	struct delayed_work wake_work;
+ };
+ 
+ static long lid_init_state = -1;
+@@ -492,18 +499,71 @@
+ }
+ 
+ #ifdef CONFIG_PM_SLEEP
++/*
++ * After a resume the power button reports KEY_WAKEUP, which turns the screen on. It used to do so
++ * for every resume, so a wake alarm (a lock screen's timer, a sync) lit the screen and kept the PC
++ * awake. It now stays quiet only when the clock alone woke the PC: the RTC's or alarmtimer's
++ * wakeup events went up and no other device's did. A press of the power button, a key, the mouse,
++ * the lid, or a wake no source recorded, still light the screen.
++ */
++#define ACPI_BUTTON_WAKE_DELAY_MS	250
++
++static void acpi_button_count_wakeups(unsigned long *clock, unsigned long *other)
++{
++	struct rtc_device *rtc = rtc_class_open(CONFIG_RTC_HCTOSYS_DEVICE);
++	const char *rtc_name = rtc && rtc->dev.parent ? dev_name(rtc->dev.parent) : NULL;
++	struct wakeup_source *ws;
++	int idx;
++
++	*clock = 0;
++	*other = 0;
++	idx = wakeup_sources_read_lock();
++	for (ws = wakeup_sources_walk_start(); ws; ws = wakeup_sources_walk_next(ws)) {
++		if (!ws->dev)
++			continue;
++		if (!strncmp(ws->name, "alarmtimer", 10) ||
++		    (rtc_name && !strcmp(ws->name, rtc_name)))
++			*clock += ws->event_count;
++		else
++			*other += ws->event_count;
++	}
++	wakeup_sources_read_unlock(idx);
++	if (rtc)
++		rtc_class_close(rtc);
++}
++
++/* Runs a moment after resume, once the device that woke the PC has counted its wakeup event. */
++static void acpi_button_wake_work(struct work_struct *work)
++{
++	struct acpi_button *button = container_of(to_delayed_work(work), struct acpi_button,
++						  wake_work);
++	unsigned long clock, other;
++
++	acpi_button_count_wakeups(&clock, &other);
++	if (other == button->other_wakeups && clock != button->clock_wakeups)
++		return;
++
++	input_report_key(button->input, KEY_WAKEUP, 1);
++	input_sync(button->input);
++	input_report_key(button->input, KEY_WAKEUP, 0);
++	input_sync(button->input);
++}
++
+ static int acpi_button_suspend(struct device *dev)
+ {
+ 	struct acpi_button *button = dev_get_drvdata(dev);
+ 
+ 	button->suspended = true;
++	if (button->type == ACPI_BUTTON_TYPE_POWER) {
++		cancel_delayed_work_sync(&button->wake_work);
++		acpi_button_count_wakeups(&button->clock_wakeups, &button->other_wakeups);
++	}
+ 	return 0;
+ }
+ 
+ static int acpi_button_resume(struct device *dev)
+ {
+ 	struct acpi_button *button = dev_get_drvdata(dev);
+-	struct input_dev *input;
+ 
+ 	button->suspended = false;
+ 	if (button->type == ACPI_BUTTON_TYPE_LID) {
+@@ -512,13 +572,9 @@
+ 		acpi_lid_initialize_state(button);
+ 	}
+ 
+-	if (button->type == ACPI_BUTTON_TYPE_POWER) {
+-		input = button->input;
+-		input_report_key(input, KEY_WAKEUP, 1);
+-		input_sync(input);
+-		input_report_key(input, KEY_WAKEUP, 0);
+-		input_sync(input);
+-	}
++	if (button->type == ACPI_BUTTON_TYPE_POWER)
++		schedule_delayed_work(&button->wake_work,
++				      msecs_to_jiffies(ACPI_BUTTON_WAKE_DELAY_MS));
+ 	return 0;
+ }
+ #endif
+@@ -699,6 +755,12 @@
+ 		input->name = ACPI_BUTTON_DEVICE_NAME_POWER;
+ 		input_set_capability(input, EV_KEY, KEY_POWER);
+ 		input_set_capability(input, EV_KEY, KEY_WAKEUP);
++#ifdef CONFIG_PM_SLEEP
++		error = devm_delayed_work_autocancel(dev, &button->wake_work,
++						     acpi_button_wake_work);
++		if (error)
++			return error;
++#endif
+ 		break;
+ 
+ 	case ACPI_BUTTON_TYPE_SLEEP:
