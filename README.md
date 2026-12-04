@@ -554,8 +554,9 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     location from RMC and GGA, satellites from GSV and GSA, the NMEA callback; the extensions report unsupported)
     asks the daemon for the engine over `/dev/socket/pc_modemd` and reads NMEA back. The daemon tries these ways to
     start the engine in order until NMEA arrives (`modem/daemon/Gps.cpp`, `kStrategies`), logging each attempt:
-    a serial port that already streams NMEA, QMI LOC over MBIM (NMEA reports; the sentences come as QMI indications
-    and usually on the NMEA port as well), AT commands for Quectel (`AT+QGPS=1`), Sierra (`$GPS_START` written to
+    QMI LOC over MBIM (NMEA reports; the sentences come as QMI indications and usually on the NMEA port as well;
+    first, because a Qualcomm modem's NMEA port streams empty sentences while its engine is off), a serial port
+    that already streams NMEA, AT commands for Quectel (`AT+QGPS=1`), Sierra (`$GPS_START` written to
     the NMEA port), Fibocom, Telit, SIMCom, u-blox, and the `AT$GPS=1` and `AT+GPS=1` variants.
   - **Settings**: Network & internet > Mobile data: the switch (`persist.sys.pc.modem.enabled`), the APN
     (`persist.sys.pc.modem.apn`, empty for automatic), the modem's state and the GPS state. The entry shows only
