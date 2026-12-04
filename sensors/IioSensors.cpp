@@ -260,12 +260,12 @@ class IioRotationVector : public Sensor {
   protected:
     void readEventPayload(EventPayload& payload) override {
         if (auto quaternion = readQuaternion()) mLast = *quaternion;
-        payload.set<EventPayload::Tag::vec4>(EventPayload::Vec4{
-                .x = mLast[0],
-                .y = mLast[1],
-                .z = mLast[2],
-                .w = mLast[3],
-        });
+        // SensorService reads a rotation vector from data, not vec4 (vec4 is the game rotation
+        // vector's): the wrong member made system_server abort (#128). data[4] is the heading
+        // accuracy, which the hub does not give: -1.
+        EventPayload::Data data;
+        data.values = {mLast[0], mLast[1], mLast[2], mLast[3], -1.0f};
+        payload.set<EventPayload::Tag::data>(data);
     }
 
   private:
