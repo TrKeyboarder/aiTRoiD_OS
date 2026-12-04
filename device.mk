@@ -112,11 +112,13 @@ PC_KERNEL_OUT ?= out/kernel-pc
 PC_WL_LICENSE := $(firstword $(wildcard $(PC_KERNEL_OUT)/modules-install/lib/modules/*/extra/wl-LICENSE.txt))
 PRODUCT_COPY_FILES += $(if $(PC_WL_LICENSE),$(PC_WL_LICENSE):$(TARGET_COPY_OUT_VENDOR)/etc/licenses/broadcom-wl/LICENSE.txt)
 
-# A PC: device type, a pointer standing in for touch (faketouch: the Play Store hides nearly every app
-# from a device without it), Ethernet, USB host, freeform windows.
+# A PC: device type, a touchscreen with multi-touch, Ethernet, USB host, freeform windows. The touchscreen
+# is declared on every PC, with one or not: games that require multi-touch (Brawl Stars, #119) are
+# "not supported" in the Play Store without it, and the key mapper plays their touches from the keyboard
+# and mouse. The file also declares faketouch, the pointer standing in for touch.
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/pc_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/pc_core_hardware.xml \
-    frameworks/native/data/etc/android.hardware.faketouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.faketouch.xml \
+    frameworks/native/data/etc/android.hardware.touchscreen.multitouch.jazzhand.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml \
     frameworks/native/data/etc/android.hardware.ethernet.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.ethernet.xml \
     frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml
