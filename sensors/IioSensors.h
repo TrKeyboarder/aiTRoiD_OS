@@ -27,8 +27,9 @@ namespace aidl::android::hardware::sensors {
 /**
  * The sensors of the PC's IIO devices (/sys/bus/iio/devices), found by their channels rather than
  * their names or indexes, which change from one PC to the next: an accelerometer for every device
- * with in_accel_{x,y,z}_raw, a light sensor for every device with in_illuminance_{input,raw}. A PC
- * without them gets an empty list.
+ * with in_accel_{x,y,z}_raw, a gyroscope for in_anglvel_{x,y,z}_raw, a magnetometer for
+ * in_magn_{x,y,z}_raw, a rotation vector for in_rot_quaternion_raw and a light sensor for every device
+ * with in_illuminance_{input,raw}. A PC without them gets an empty list.
  */
 std::vector<std::shared_ptr<Sensor>> makeIioSensors(const std::function<int32_t()>& nextHandle,
                                                     ISensorsEventCallback* callback);

@@ -24,6 +24,8 @@
 #include <android-base/strings.h>
 #include <log/log.h>
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -69,14 +71,21 @@ struct Channel {
     }
 };
 
+// Enumeration only checks that a file is there: reading a HID sensor's raw value asks the sensor for a
+// report, and hid-sensor-hub waits up to 5 s for it when the sensor is powered off (#128). Values are
+// read once a sensor is activated.
+bool hasFile(const std::string& path) {
+    return access(path.c_str(), F_OK) == 0;
+}
+
 /** The channel's own scale and offset first (in_accel_x_scale), then the type's (in_accel_scale). */
 std::optional<Channel> findChannel(const std::string& dir, const std::string& type,
                                    const std::string& axis) {
     std::string name = axis.empty() ? type : type + "_" + axis;
     std::string base = dir + "/in_" + name;
     std::string typeBase = dir + "/in_" + type;
-    if (auto input = readNumber(base + "_input")) return Channel{base + "_input"};
-    if (!readNumber(base + "_raw")) return std::nullopt;
+    if (hasFile(base + "_input")) return Channel{base + "_input"};
+    if (!hasFile(base + "_raw")) return std::nullopt;
     Channel channel{base + "_raw"};
     channel.scale = readNumber(base + "_scale").value_or(readNumber(typeBase + "_scale").value_or(1));
     channel.offset =
@@ -87,7 +96,7 @@ std::optional<Channel> findChannel(const std::string& dir, const std::string& ty
 using Matrix = std::array<float, 9>;
 constexpr Matrix kIdentity = {1, 0, 0, 0, 1, 0, 0, 0, 1};
 
-// Overrides the accelerometer's mount matrix, for PCs whose driver or ACPI tables give none or a
+// Overrides the mount matrix of the accelerometer, gyroscope and magnetometer, which sit on the same board, for PCs whose driver or ACPI tables give none or a
 // wrong one (e.g. "0, 1, 0; 1, 0, 0; 0, 0, 1" swaps x and y).
 constexpr const char* kMountMatrixProperty = "persist.vendor.pc.sensors.accel_mount_matrix";
 
@@ -112,7 +121,7 @@ std::optional<Matrix> parseMountMatrix(const std::string& text) {
 }
 
 /** The mount matrix the property sets, else the one the driver or ACPI gives, else identity. */
-Matrix readMountMatrix(const std::string& dir) {
+Matrix readMountMatrix(const std::string& dir, const std::string& type) {
     std::string text = ::android::base::GetProperty(kMountMatrixProperty, "");
     if (!text.empty()) {
         if (auto matrix = parseMountMatrix(text)) {
@@ -122,7 +131,7 @@ Matrix readMountMatrix(const std::string& dir) {
         ALOGW("ignoring %s: not a 3x3 matrix of finite numbers: %s", kMountMatrixProperty,
               text.c_str());
     }
-    for (const char* file : {"/in_accel_mount_matrix", "/mount_matrix"}) {
+    for (const std::string& file : {"/in_" + type + "_mount_matrix", std::string("/mount_matrix")}) {
         if (!::android::base::ReadFileToString(dir + file, &text)) continue;
         if (auto matrix = parseMountMatrix(text)) return *matrix;
     }
@@ -185,6 +194,105 @@ class IioAccelerometer : public Sensor {
     std::array<float, 3> mLast = {0, 0, 0};
 };
 
+/**
+ * A sensor of three axes that reports in Android's units: the gyroscope (IIO gives rad/s, as Android
+ * wants) and the magnetometer (IIO gives gauss, Android wants microtesla: 1 gauss = 100 uT). Unlike
+ * gravity, nothing here changes sign: the mount matrix only turns the axes into the screen's.
+ */
+class IioVector3 : public Sensor {
+  public:
+    IioVector3(int32_t handle, ISensorsEventCallback* callback, Sensor::SensorType type,
+               const std::string& label, const std::string& iioName, std::array<Channel, 3> axes,
+               Matrix mount, float unitFactor, float maxRange)
+        : Sensor(callback), mAxes(std::move(axes)), mMount(mount), mUnitFactor(unitFactor) {
+        fillInfo(mSensorInfo, handle, type, label + " (" + iioName + ")");
+        mSensorInfo.maxRange = maxRange;
+        mSensorInfo.resolution = static_cast<float>(mAxes[0].scale * unitFactor);
+        // Same HID hub as the accelerometer: 20 reads a second.
+        mSensorInfo.minDelayUs = 50 * 1000;
+        mSensorInfo.flags = 0;
+    }
+
+  protected:
+    void readEventPayload(EventPayload& payload) override {
+        std::array<float, 3> in = mLast;
+        for (size_t i = 0; i < in.size(); i++) {
+            if (auto value = mAxes[i].read()) in[i] = static_cast<float>(*value * mUnitFactor);
+        }
+        std::array<float, 3> out;
+        for (size_t row = 0; row < 3; row++) {
+            out[row] = mMount[row * 3] * in[0] + mMount[row * 3 + 1] * in[1] +
+                       mMount[row * 3 + 2] * in[2];
+        }
+        mLast = in;
+        payload.set<EventPayload::Tag::vec3>(EventPayload::Vec3{
+                .x = out[0],
+                .y = out[1],
+                .z = out[2],
+                .status = SensorStatus::ACCURACY_HIGH,
+        });
+    }
+
+  private:
+    std::array<Channel, 3> mAxes;
+    Matrix mMount;
+    float mUnitFactor;
+    std::array<float, 3> mLast = {0, 0, 0};
+};
+
+/**
+ * The orientation as a unit quaternion, from in_rot_quaternion_raw: one file with four numbers in
+ * the order x y z w, the same as Android's Vec4. The driver's scale is a power of ten for the HID
+ * fixed-point value, so the numbers are normalized instead of trusted to be exactly 1.
+ */
+class IioRotationVector : public Sensor {
+  public:
+    IioRotationVector(int32_t handle, ISensorsEventCallback* callback, const std::string& iioName,
+                      std::string path)
+        : Sensor(callback), mPath(std::move(path)) {
+        fillInfo(mSensorInfo, handle, SensorType::ROTATION_VECTOR, "Rotation Vector (" + iioName + ")");
+        mSensorInfo.maxRange = 1.0f;
+        mSensorInfo.resolution = 1.0f / (1 << 15);
+        mSensorInfo.minDelayUs = 50 * 1000;
+        mSensorInfo.flags = 0;
+    }
+
+  protected:
+    void readEventPayload(EventPayload& payload) override {
+        if (auto quaternion = readQuaternion()) mLast = *quaternion;
+        payload.set<EventPayload::Tag::vec4>(EventPayload::Vec4{
+                .x = mLast[0],
+                .y = mLast[1],
+                .z = mLast[2],
+                .w = mLast[3],
+        });
+    }
+
+  private:
+    std::optional<std::array<float, 4>> readQuaternion() const {
+        std::string text;
+        if (!::android::base::ReadFileToString(mPath, &text)) return std::nullopt;
+        auto words = ::android::base::Tokenize(text, " \t\n");
+        if (words.size() != 4) return std::nullopt;
+        std::array<float, 4> q;
+        double norm = 0;
+        for (size_t i = 0; i < q.size(); i++) {
+            double value;
+            if (!::android::base::ParseDouble(words[i], &value) || !std::isfinite(value)) {
+                return std::nullopt;
+            }
+            q[i] = static_cast<float>(value);
+            norm += value * value;
+        }
+        if (norm <= 0) return std::nullopt;
+        for (auto& component : q) component = static_cast<float>(component / std::sqrt(norm));
+        return q;
+    }
+
+    std::string mPath;
+    std::array<float, 4> mLast = {0, 0, 0, 1};
+};
+
 class IioLight : public OnChangeSensor {
   public:
     IioLight(int32_t handle, ISensorsEventCallback* callback, const std::string& iioName,
@@ -222,7 +330,7 @@ std::shared_ptr<Sensor> makeAccelerometer(const std::string& dir, const std::str
     if (!x || !y || !z) return nullptr;
     return std::make_shared<IioAccelerometer>(nextHandle(), callback, name,
                                               std::array<Channel, 3>{*x, *y, *z},
-                                              readMountMatrix(dir));
+                                              readMountMatrix(dir, "accel"));
 }
 
 std::shared_ptr<Sensor> makeLight(const std::string& dir, const std::string& name,
@@ -232,9 +340,49 @@ std::shared_ptr<Sensor> makeLight(const std::string& dir, const std::string& nam
     return std::make_shared<IioLight>(nextHandle(), callback, name, *channel);
 }
 
+std::shared_ptr<Sensor> makeVector3(const std::string& dir, const std::string& name,
+                                    const NextHandle& nextHandle, ISensorsEventCallback* callback,
+                                    const std::string& type, Sensor::SensorType sensorType,
+                                    const std::string& label, float unitFactor, float maxRange) {
+    auto x = findChannel(dir, type, "x");
+    auto y = findChannel(dir, type, "y");
+    auto z = findChannel(dir, type, "z");
+    if (!x || !y || !z) return nullptr;
+    return std::make_shared<IioVector3>(nextHandle(), callback, sensorType, label, name,
+                                        std::array<Channel, 3>{*x, *y, *z},
+                                        readMountMatrix(dir, type), unitFactor, maxRange);
+}
+
+// rad/s both in IIO and in Android. HID gyroscopes reach 2000 degrees per second.
+std::shared_ptr<Sensor> makeGyroscope(const std::string& dir, const std::string& name,
+                                      const NextHandle& nextHandle,
+                                      ISensorsEventCallback* callback) {
+    return makeVector3(dir, name, nextHandle, callback, "anglvel", Sensor::SensorType::GYROSCOPE,
+                       "Gyroscope", 1.0f, 34.9f);
+}
+
+// IIO reports gauss, Android microtesla: 1 gauss = 100 uT.
+std::shared_ptr<Sensor> makeMagnetometer(const std::string& dir, const std::string& name,
+                                         const NextHandle& nextHandle,
+                                         ISensorsEventCallback* callback) {
+    return makeVector3(dir, name, nextHandle, callback, "magn", Sensor::SensorType::MAGNETIC_FIELD,
+                       "Magnetometer", 100.0f, 4900.0f);
+}
+
+std::shared_ptr<Sensor> makeRotationVector(const std::string& dir, const std::string& name,
+                                           const NextHandle& nextHandle,
+                                           ISensorsEventCallback* callback) {
+    std::string path = dir + "/in_rot_quaternion_raw";
+    if (!hasFile(path)) return nullptr;
+    return std::make_shared<IioRotationVector>(nextHandle(), callback, name, path);
+}
+
 // One entry per kind of sensor: a device that has its channels gets one.
-const std::array<std::pair<const char*, Factory>, 2> kFactories = {{
+const std::array<std::pair<const char*, Factory>, 5> kFactories = {{
         {"accelerometer", makeAccelerometer},
+        {"gyroscope", makeGyroscope},
+        {"magnetometer", makeMagnetometer},
+        {"rotation vector", makeRotationVector},
         {"light", makeLight},
 }};
 
@@ -255,7 +403,7 @@ std::vector<std::shared_ptr<Sensor>> makeIioSensors(const std::function<int32_t(
             ALOGI("%s: %s (%s)", dir.c_str(), kind, name.c_str());
         }
     }
-    if (sensors.empty()) ALOGI("no IIO accelerometer or light sensor");
+    if (sensors.empty()) ALOGI("no IIO sensors");
     return sensors;
 }
 
