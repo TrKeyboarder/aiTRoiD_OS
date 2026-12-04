@@ -1,0 +1,33 @@
+From: LineageOS for PCs (issue #99)
+Subject: [PATCH] wifi: cfg80211: a BSS without a boot time is seen now
+
+Broadcom's wl informs its scan results through cfg80211_inform_bss() and
+cfg80211_inform_bss_frame(), which leave boottime_ns at 0, so no
+NL80211_BSS_LAST_SEEN_BOOTTIME goes out, and the TSF it passes is 0 as well.
+Android's wificond reads the time a result was seen from those two and
+WificondScannerImpl drops every result older than the scan it started:
+
+  WificondScannerImpl: Filtering out 17 scan results.
+
+wpa_supplicant saw the networks, Android listed none (BCM4352 and BCM4360).
+wl cannot call ktime_get_boottime_ns() itself (GPL-only), so cfg80211 takes
+the time it receives a result without one. Drivers that set it (mac80211,
+brcmfmac) keep theirs.
+---
+--- a/net/wireless/scan.c
++++ b/net/wireless/scan.c
+@@ -2342,7 +2342,13 @@
+ 		tmp.pub.signal = 0;
+ 	tmp.pub.beacon_interval = data->beacon_interval;
+ 	tmp.pub.capability = data->capability;
+-	tmp.pub.ts_boottime = drv_data->boottime_ns;
++	/*
++	 * A driver that does not say when it saw the BSS (Broadcom's wl calls
++	 * cfg80211_inform_bss()) got 0 here, and Android's wificond, which falls
++	 * back to a TSF of 0 too, drops every such result as older than its scan:
++	 * no network is ever listed. Now is close enough.
++	 */
++	tmp.pub.ts_boottime = drv_data->boottime_ns ?: ktime_get_boottime_ns();
+ 	tmp.parent_tsf = drv_data->parent_tsf;
+ 	ether_addr_copy(tmp.parent_bssid, drv_data->parent_bssid);
+ 	tmp.pub.chains = drv_data->chains;
