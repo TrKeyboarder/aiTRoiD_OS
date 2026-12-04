@@ -457,8 +457,8 @@ seconds (a wake lock with a timeout, once per node): iptsd switches IPTS to its 
 and a suspend attempt in the middle left the touch screen dead until the next resume (#61). `touch/pc-iptsd.rc` (re)starts `iptsd-touchscreen` (or `iptsd-touchpad`) on every change, as the `system` user (the hidraw nodes and `/dev/uinput` are `system`'s), in
 the `iptsd` SELinux domain. Other PCs skip it at once. The ithc driver (Surface Pro 8/9 and later) also makes three input devices of its
 own (`Intel Touch Host Controller`, `... Touchscreen`, `... Stylus`) that duplicate iptsd's: their wakeup sources
-abort every suspend attempt, so the script sets `inhibited` to 1 on them in every round that checks the nodes,
-which includes the one after each resume, when ithc brings them back as new devices (#129). Device presets come from
+abort every suspend attempt, so `rootdir/excluded-input-devices.xml` keeps InputReader from opening them at all
+(ithc brings them back as new devices after each resume, so inhibiting them never held) (#129). Device presets come from
 `/vendor/etc/iptsd/presets`; a `.conf` file dropped in `/data/vendor/iptsd` tunes a device without a new
 build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `iptsd`.
 
