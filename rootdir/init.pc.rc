@@ -98,3 +98,8 @@ service pc_bootlog /system/bin/sh -c "umask 027; exec logcat -b all -v threadtim
 on post-fs-data && property:ro.boot.pc.adb=1
     setprop persist.sys.usb.config adb
     setprop service.adb.tcp.port 5555
+
+# The Play Store out of the headless system user on installs made before it was left out (#123,
+# pc-headless-apps.sh).
+on property:sys.boot_completed=1 && property:ro.fw.mu.headless_system_user=true
+    exec_background - root root -- /system/bin/sh /vendor/bin/pc-headless-apps.sh
