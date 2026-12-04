@@ -48,6 +48,12 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=mesa \
     ro.opengles.version=196610
 
+# apexd waits 1 s for each APEX's device-mapper node, which ueventd creates. On a laptop with many devices
+# (Dell Latitude 7420: Wi-Fi, LTE modem, Thunderbolt, webcam, sensors) ueventd is still loading modules one
+# after another for over a second, the wait runs out, 27 APEXes stay inactive, the tethering one among them,
+# and init restarts the PC with "netbpfload-missing" (#94, #118). 10 s only matters when the node is late.
+PRODUCT_VENDOR_PROPERTIES += apexd.config.dm_create.timeout=10000
+
 # Media codecs through the AIDL Codec2 HAL, the only one the media.swcodec APEX registers. The framework
 # picks HIDL unless told otherwise, finds no store, and is left with the in-process AAC decoder: no video
 # decoder at all (YouTube: "There was a problem while playing").
