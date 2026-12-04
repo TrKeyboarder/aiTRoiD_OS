@@ -569,7 +569,9 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     The kernel side (`cdc_mbim`, `qmi_wwan`, `option`, `qcserial`, `wwan`, `cdc-wdm`) is already built as modules.
 - **Displays**: `drm_hwcomposer` opens every DRM card; the internal screen paces SurfaceFlinger on two screens.
 - **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads and wired network cards from waking a sleeping PC; a
-  closed laptop wakes only from the power button or lid. A closed lid keeps a docked laptop awake.
+  closed laptop wakes only from the power button or lid. A closed lid keeps a docked laptop awake. A wake alarm
+  (the lock screen's lock after timeout, a sync) wakes the PC without turning the screen on: the power button's
+  `KEY_WAKEUP` after a resume goes out only when something else than the clock woke it (`kernel/patches/0016-*`).
 
 ### Tested devices
 
