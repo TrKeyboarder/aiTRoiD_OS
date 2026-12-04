@@ -245,10 +245,12 @@ void stopQmiLoc(GpsContext& context, const Recipe&) {
 void stopNothing(GpsContext&, const Recipe&) {}
 
 // In order: the cheapest and least intrusive first. Each row is one way some family of modems starts
-// its engine; add a row for a new one.
+// its engine; add a row for a new one. QMI LOC comes before listening: a Qualcomm modem's NMEA port
+// streams empty sentences while its engine is off (the DW5829e: $GPGGA with no fix and no $GPGSV, #94),
+// which listening took for a running engine. Without an MBIM channel QMI LOC gives up at once.
 const std::array<Strategy, 10> kStrategies = {{
-        {"port-streams-nmea", startPassive, stopNothing, {}},
         {"qmi-loc-over-mbim", startQmiLoc, stopQmiLoc, {}},
+        {"port-streams-nmea", startPassive, stopNothing, {}},
         {"at-quectel", startAtCommands, stopAtCommands, {{"AT+QGPS=1"}, {"AT+QGPSEND"}}},
         {"sierra-gps-start", startRawWrite, stopNothing, {{"$GPS_START"}, {"$GPS_STOP"}}},
         {"at-fibocom", startAtCommands, stopAtCommands, {{"AT+GTGPSPOWER=1"}, {"AT+GTGPSPOWER=0"}}},
