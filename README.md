@@ -502,7 +502,9 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   BCM4360 (`14e4:43a0`, MacBooks), BCM4331, BCM43142, and the ssb BCM4311, BCM4312, BCM4321 and BCM4322, whose
   b43 firmware cannot be shipped. `wl` runs in its cfg80211 mode, names its interface `wlan0`, and lists only
   its own PCI ids; `kernel/patches/0011-*` takes those ids away from the `bcma` and `ssb` bridges, which
-  otherwise bind the card and leave it without a driver (#99). The tarball is downloaded from Broadcom and
+  otherwise bind the card and leave it without a driver (#99). `wl` reports its scan results without the time
+  it saw them, and Android drops results with no time as older than the scan: `kernel/patches/0015-*` makes
+  cfg80211 stamp them when they arrive (#99). The tarball is downloaded from Broadcom and
   checked against its SHA-512 (it is never stored in git), and patched with `external/broadcom-wl`. Not shipped:
   b43's own firmware (Broadcom's license does not let it be redistributed), Apple's firmware for the T2 parts
   (BCM4377, 4378, 4387) and the NVRAM files named after a board with a space in its DMI name (Android's build
