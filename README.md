@@ -836,6 +836,14 @@ the command line (or `1` in `/sys/module/amd_pstate/parameters/epp_boost`), a co
 busy gets EPP `performance`, and the policy's EPP comes back 300 ms after it calms down. The policy's EPP
 is still the one the Power HAL writes, so the profiles keep working. Active mode, MSR-based Ryzens only.
 
+**Android's cgroups** (`kernel/patches/0014`, from Android's common kernel): system_server moves each app's
+processes between the cgroup v1 groups of `cgroups.json` (cpuset, cpu and blkio: top-app, foreground,
+background) as the app's state changes. Mainline lets a task move another one there only when it is root or
+the same user, and every app is a user of its own, so each move failed (`libprocessgroup: AddTidToCgroup
+failed to write ...: Permission denied`, about 2000 times a boot on a Celeron N4100): apps stayed in the group
+they started in, and the background groups' limits (`blkio.bfq.weight 10` in `init.rc`) did not reach them.
+As in Android's kernel, a task with CAP_SYS_NICE (system_server) may now move any task.
+
 ## Ad blocking
 
 Settings > Network & internet > Ad blocking blocks ad and tracker domains in every app, from the block lists you
