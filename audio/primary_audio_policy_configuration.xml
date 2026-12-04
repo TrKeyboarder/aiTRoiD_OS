@@ -75,7 +75,11 @@
         </mixPort>
    </mixPorts>
    <devicePorts>
+        <!-- The output's real profile. With none, apps asking the device's channel counts (Unity games, FMOD)
+             got an empty list, took it for 7.1 and asked for 8 channels, which OpenSL ES refused: no sound (#119). -->
         <devicePort tagName="Speaker" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="44100 48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
         </devicePort>
         <devicePort tagName="Telephony Tx" type="AUDIO_DEVICE_OUT_TELEPHONY_TX" role="sink">
             <gains>
