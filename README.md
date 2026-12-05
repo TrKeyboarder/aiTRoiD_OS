@@ -1,3 +1,27 @@
+# aiTRoiD_OS
+
+![aiTRoiD_OS](docs/branding/logo.webp)
+
+**İçinde Yapay Zeka Yaşayan Android–Linux Hibrit Masaüstü İşletim Sistemi**
+
+Android 17 tabanlı bir x86-64 masaüstü projesi. Android ve Linux uygulamaları aynı masaüstünde açılır. aiTRoiD Launcher'ın hedefi, uygulama aramasını, sistem işlemlerini ve asistan görevlerini tek menüde buluşturmak.
+
+| Koyu masaüstü | Açık masaüstü |
+| --- | --- |
+| ![Koyu duvar kâğıdı](docs/branding/desktop-dark.webp) | ![Açık duvar kâğıdı](docs/branding/desktop-light.webp) |
+
+| Terminal | Ayarlar | Görüntüleyici | Yazıcılar |
+| --- | --- | --- | --- |
+| ![Terminal simgesi](docs/branding/terminal.webp) | ![Ayarlar simgesi](docs/branding/settings.webp) | ![Görüntüleyici simgesi](docs/branding/viewer.webp) | ![Yazıcılar simgesi](docs/branding/printer.webp) |
+
+## aiTRoiD Launcher
+
+[Etkileşimli HTML önizlemesi](docs/launcher/index.html) ve [ROM entegrasyon tasarımı](docs/launcher/README.md). Önizleme yerel bir tarayıcıda açıldığında arama, Android / Linux / Sistem filtreleri ve klavye seçimi çalışır. Sonuçlar hedef sistem ekranını gösterir. ROM ve Qwen bağlantısı geliştirme kapsamındadır.
+
+## Upstream cihaz ağacı
+
+Aşağıdaki teknik belgeler [LineageOS for PCs](https://github.com/mateusseiboth/android_device_pc_x86_64) projesinden gelir. İlk özel ISO hazırlanırken cihaz ağacı için `local_manifest.xml` içindeki upstream referansı aiTRoiD_OS çatalına yönlendirilmelidir.
+
 # LineageOS 24.0 for x86_64 PCs
 
 Device tree for `lineage_pc_x86_64`: LineageOS (Android 17) on ordinary PCs, installed into a folder on

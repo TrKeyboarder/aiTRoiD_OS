@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aiTRoiD Launcher önizlemesi</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; color: #edfafa; font: 16px system-ui, sans-serif; }
+main { min-height: 100dvh; background: #131a1d url("../branding/desktop-dark.webp") center / cover; display: grid; align-content: end; justify-items: start; padding: 18px; gap: 10px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid #3b6468; border-radius: 8px; background: #203237; padding: 9px 13px; }
+button:hover, button[aria-pressed="true"] { background: #176369; }
+:focus-visible { outline: 2px solid #7dfafa; outline-offset: 3px; }
+section { width: min(510px, 100%); max-height: calc(100dvh - 95px); overflow: auto; background: #132023; border: 1px solid #38666b; border-radius: 16px; padding: 20px; box-shadow: 0 10px 30px #0008; }
+img.brand { display: block; width: min(230px, 75%); margin: 0 0 14px; }
+input { display: block; width: 100%; border: 1px solid #5c8e93; border-radius: 8px; padding: 10px; background: #0a1619; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0; }
+ul { padding: 0; margin: 0; list-style: none; display: grid; gap: 6px; }
+li button { width: 100%; text-align: left; display: flex; align-items: center; gap: 9px; }
+li img { width: 30px; height: 30px; object-fit: contain; }
+small { color: #aed4d6; }
+#status { margin: 12px 0 0; min-height: 2.75em; color: #b5e4e4; }
+footer { display: flex; align-items: center; gap: 12px; background: #132023; border: 1px solid #38666b; border-radius: 12px; padding: 6px; }
+</style>
+</head>
+<body>
+<main>
+<section id="launcher" aria-label="Başlat menüsü">
+  <img class="brand" src="../branding/logo.webp" alt="aiTRoiD_OS">
+  <input id="search" type="search" placeholder="Uygulama veya sistem işlemi ara" aria-label="Uygulama veya sistem işlemi ara">
+  <nav aria-label="Kategoriler" id="filters">
+    <button type="button" aria-pressed="true">Tümü</button>
+    <button type="button" aria-pressed="false">Android</button>
+    <button type="button" aria-pressed="false">Linux</button>
+    <button type="button" aria-pressed="false">Sistem</button>
+  </nav>
+  <ul id="results"></ul>
+  <p id="status" role="status"></p>
+</section>
+<footer>
+  <button id="start" type="button" aria-controls="launcher" aria-expanded="true">Başlat</button>
+  <small>Etkileşimli tasarım önizlemesi</small>
+</footer>
+</main>
+<script>
+const entries = [
+  { title: "USB aygıtını Linux’a bağla", category: "Sistem", target: "PcTerminal / USB aygıtları", icon: "terminal" },
+  { title: "Ses çıkışını test et", category: "Sistem", target: "PcDiagnostics / Ses", icon: "settings" },
+  { title: "Linux çalışma alanını aç", category: "Linux", target: "PcTerminal / Konteynerler", icon: "terminal" },
+  { title: "Ayarlar", category: "Android", target: "Android Ayarları", icon: "settings" },
+  { title: "Görüntüleyici", category: "Android", target: "PcViewer", icon: "viewer" },
+  { title: "Yazıcılar ve Tarayıcılar", category: "Android", target: "PcPrint", icon: "printer" }
+];
+const launcher = document.querySelector("#launcher");
+const results = document.querySelector("#results");
+const status = document.querySelector("#status");
+const search = document.querySelector("#search");
+const start = document.querySelector("#start");
+const filters = document.querySelector("#filters");
+let category = "Tümü";
+
+function render() {
+  const query = search.value.trim().toLocaleLowerCase("tr");
+  results.replaceChildren();
+  const matches = entries.filter(entry =>
+    (category === "Tümü" || entry.category === category) &&
+    (entry.title + " " + entry.target).toLocaleLowerCase("tr").includes(query)
+  );
+  for (const entry of matches) {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    const icon = document.createElement("img");
+    icon.alt = "";
+    icon.src = "../branding/" + entry.icon + ".webp";
+    button.append(icon, entry.title);
+    button.addEventListener("click", () => {
+      status.textContent = "Önizleme hedefi — " + entry.target;
+    });
+    row.append(button);
+    results.append(row);
+  }
+  status.textContent = matches.length ? "" : "Eşleşen uygulama veya işlem bulunamadı.";
+}
+
+function toggleLauncher() {
+  const open = launcher.hidden;
+  launcher.hidden = !open;
+  start.setAttribute("aria-expanded", String(open));
+  (open ? search : start).focus();
+}
+
+filters.addEventListener("click", event => {
+  if (!(event.target instanceof HTMLButtonElement)) return;
+  category = event.target.textContent;
+  for (const button of filters.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button === event.target));
+  }
+  render();
+});
+search.addEventListener("input", render);
+search.addEventListener("keydown", event => {
+  if (event.key === "Enter") results.querySelector("button")?.click();
+});
+start.addEventListener("click", toggleLauncher);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !launcher.hidden) toggleLauncher();
+});
+render();
+</script>
+</body>
+</html>
