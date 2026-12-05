@@ -10,6 +10,11 @@ on early-init
     # shows everything a third bigger. 160 draws a PC's pixels 1:1; androidboot.lcd_density=N on the
     # kernel command line picks another, and Settings > Display size still scales from it.
     setprop ro.sf.lcd_density ${ro.boot.lcd_density:-160}
+    # The ARM translator (libndk_translation) keeps its code in the 1 GB that MAP_32BIT allows. In its
+    # default two-gear mode it keeps a quick and an optimized copy of hot code, and Call of Duty Mobile
+    # filled that GB in 1 to 2 minutes and aborted (#119). heavy-optimize translates each piece once,
+    # optimized: 292 MB after 20 minutes of play. Every app process reads it as it starts.
+    setprop berberis.mode heavy-optimize
 
 on post-fs
     # Modules no uevent asks for and unblocked radios before the framework starts (pc-drivers.sh).
