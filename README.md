@@ -632,7 +632,7 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Apple MacBook Pro 7,1 (Core 2 Duo P8600) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | · |
 | Asus X102B (AMD A4-1200, Radeon HD 8180) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#32](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/32) |
 | Chuwi UBook Pro (Celeron N4100) | ✅ | ✅ | · | · | ✅ | · | · | · | · | ⚠️ | · | · | · | · | [#38](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/38) |
-| Chuwi MiniBook X (Intel N150) | ✅ | ✅ | · | ✅ | ✅ | ✅ | ✅ | ⚠️ | ✅ | ❌ | ✅ | · | · | · | [#142](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/142) |
+| Chuwi MiniBook X (Intel N150) | ✅ | ✅ | · | ✅ | ✅ | ✅ | ✅ | ⚠️ | ✅ | ⚠️ | ✅ | · | · | · | [#142](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/142) |
 | Laptops with an Intel Celeron N4020 and an Intel N95 | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#95](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/95) |
 | Desktop, i7-7700K + Radeon RX 5500 XT | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#11](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/11) |
 | Desktop, Gigabyte A520M K V2 (Ryzen 5 5600G, Radeon Vega, ALC897, RTL8111), two monitors | ✅ | ✅ | ✅ | n/a | n/a | ✅ | ✅ | n/a | n/a | ✅ | n/a | ⚠️ | n/a | · | · |
@@ -695,8 +695,8 @@ Notes:
   Keyboard, 20261130-1450) is there and the setting makes it show. The touch screen (Goodix GXTP7386) and its stylus
   are listed, not reported in use. A Bluetooth keyboard pairs on 20261130-1450
   ([#40](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/40)).
-- **Chuwi MiniBook X**: on 20261204-1506 the built-in touchpad stopped working (it worked before that update), and
-  Volume Up, Brightness Down and the arrow keys are mapped wrong or not at all. The camera image is rotated 90°
+- **Chuwi MiniBook X**: the touchpad works (a firmware key turns it off and on). Volume Up, Brightness Down and the
+  arrow keys are mapped wrong or not at all. The camera image is rotated 90°
   counterclockwise. The installer set a rEFInd resolution the firmware refused, so the first boot needed a manual change
   ([#142](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/142)).
 - **Laptops with a Celeron N4020 and an N95**: high CPU use while idle, logs asked for; the network manager
