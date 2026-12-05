@@ -75,6 +75,13 @@ def none_entries():
     return [], list(MICROG_PATHS)
 
 
+# Files of this repo that go with Google's apps (not Google's own files).
+PC_GOOGLE_FILES = [
+    (Path(__file__).resolve().parent / "pc-desktop-gms.xml",
+     "system/product/etc/permissions/pc-desktop-gms.xml"),
+]
+
+
 def google_entries(reference):
     """(files to add, paths to hide) of the Google add-on, its files taken from reference."""
     files = []
@@ -83,6 +90,7 @@ def google_entries(reference):
         if not path.is_file():
             raise FileNotFoundError(path)
         files.append((path, dest))
+    files += PC_GOOGLE_FILES
     return files, list(MICROG_PATHS)
 
 

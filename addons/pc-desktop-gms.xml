@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The feature Google's desktop builds of its apps require (Chrome for desktop declares
+     uses-feature com.google.desktop.gms, as on a Googlebook): with it the Play Store offers and
+     updates the desktop Chrome instead of the phone one. Google apps edition only. -->
+<permissions>
+    <feature name="com.google.desktop.gms" />
+</permissions>
