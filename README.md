@@ -610,7 +610,7 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
 
 ### Tested devices
 
-What people reported on real PCs up to 2026-12-03, with releases up to 20261203-1052. The newest report of
+What people reported on real PCs up to 2026-12-06, with releases up to 20261205-0826. The newest report of
 each device counts.
 
 ✅ works, confirmed on that device | ⚠️ works in part, see the notes | 🔧 a fix was made, not confirmed on that
@@ -638,6 +638,7 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Asus X102B (AMD A4-1200, Radeon HD 8180) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#32](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/32) |
 | Chuwi UBook Pro (Celeron N4100) | ✅ | ✅ | · | · | ✅ | · | · | · | · | ⚠️ | · | · | · | · | [#38](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/38) |
 | Chuwi MiniBook X (Intel N150) | ✅ | ✅ | · | ✅ | ✅ | ✅ | ✅ | ⚠️ | ✅ | ⚠️ | ✅ | · | · | · | [#142](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/142) |
+| Lenovo ThinkPad L13 Yoga Gen 1 (i3-10310U, UHD 620) | ✅ | ✅ | · | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | · | [#153](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/153) |
 | Laptops with an Intel Celeron N4020 and an Intel N95 | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#95](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/95) |
 | Desktop, i7-7700K + Radeon RX 5500 XT | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#11](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/11) |
 | Desktop, Gigabyte A520M K V2 (Ryzen 5 5600G, Radeon Vega, ALC897, RTL8111), two monitors | ✅ | ✅ | ✅ | n/a | n/a | ✅ | ✅ | n/a | n/a | ✅ | n/a | ⚠️ | n/a | · | · |
@@ -700,6 +701,7 @@ Notes:
   Keyboard, 20261130-1450) is there and the setting makes it show. The touch screen (Goodix GXTP7386) and its stylus
   are listed, not reported in use. A Bluetooth keyboard pairs on 20261130-1450
   ([#40](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/40)).
+- **Lenovo ThinkPad L13 Yoga Gen 1**: everything the owner tried works on 20261205-0826 ([#153](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/153)).
 - **Chuwi MiniBook X**: the touchpad works (a firmware key turns it off and on). Volume Up, Brightness Down and the
   arrow keys are mapped wrong or not at all. The camera image is rotated 90°
   counterclockwise. The installer set a rEFInd resolution the firmware refused, so the first boot needed a manual change
