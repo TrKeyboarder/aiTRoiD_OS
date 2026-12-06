@@ -546,6 +546,18 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   Apple trackpads (`bcm5974`, #140) reported no position resolution, so libgestures assumed 32 units/mm and
   saw the pad three times too large: two finger scroll and two finger tap never fired.
   `kernel/patches/0018` sets 94 x 92 units/mm (libinput's values for these pads).
+- **QEMU tablets**: `usb-tablet` and `virtio-tablet-pci` report absolute X/Y positions and mouse
+  buttons. The USB one has no `BTN_TOUCH`, so Android dropped it; the virtio one also advertises
+  wheel keys, so Android made it a keyboard. In both, clicks did nothing.
+  `touch/idc/QEMU_Tablet.idc` sets `touch.deviceType = touchScreen` and the new
+  `touch.emulateTouch` property; `patches/frameworks/native` then classifies the device as a
+  single-touch screen and uses the primary button as the touch contact, so a click and drag arrive as
+  a touch at the absolute coordinates. The file is installed for QEMU's USB tablet names, the virtio
+  tablet's name, and the virtio tablet's vendor/product ID (0627:0003). `device.internal = 1` treats
+  it as the VM's built-in panel (the primary display; no external display lookup), and
+  `touch.orientationAware = 1` keeps touches aligned when the display rotates. Android draws no
+  cursor for a touch screen, so QEMU's own pointer is kept visible with the display option
+  `show-cursor=on` (`iso/run_vm.sh` sets it for `--tablet` and `--virtio-tablet`).
 - **Tablet mode** (#119): on a PC with a touchscreen, a switch in Settings > System and a quick settings tile
   turn it on and off. A 2-in-1's tablet mode switch (`SW_TABLET_MODE`) turns it on when the screen folds back
   and off when it unfolds, also when that happened while the PC was off. While it is on, the built-in keyboard,
@@ -702,7 +714,7 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Microsoft Surface Go 4 (Intel N200) | ✅ | ✅ | 🔧 | ✅ | · | · | 🔧 | ❌ | ⚠️ | ✅ | 🔧 | · | · | ✅ | [#16](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/16), [#17](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/17), [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#19](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/19), [#20](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/20), [#21](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/21) |
 | Microsoft Surface Laptop Go 2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | · | [#48](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/48) |
 | VMware Workstation 16 (3D acceleration on) | ✅ | 🔧 | · | · | · | · | · | · | · | ⚠️ | · | · | · | · | [#7](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/7), [#22](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/22) |
-| QEMU/KVM (`virtio-vga-gl`, OVMF) | ✅ | ✅ | ⚠️ | · | · | · | · | · | · | · | · | · | · | ✅ | · |
+| QEMU/KVM (`virtio-vga-gl`, OVMF) | ✅ | ✅ | ⚠️ | · | · | · | · | · | 🔧 | · | · | · | · | ✅ | · |
 
 Notes:
 
@@ -799,7 +811,9 @@ Notes:
   with mouse and keyboard, and are in 20261130-0804, which also switches VMMouse to a relative mouse, so the
   `.vmx` needs no change. VirtualBox's VMSVGA uses the same driver (vmwgfx and svga).
 - **QEMU/KVM**: our own test VM. Video can freeze the screen with virgl. Without KVM, or with a CPU model
-  without SSE4.2, the kernel panics at the start of Android. VirtualBox was not tested.
+  without SSE4.2, the kernel panics at the start of Android. `iso/run_vm.sh --tablet` or
+  `--virtio-tablet` starts it with an absolute pointing device that works as a touch screen (the fix is
+  not confirmed on a device yet). VirtualBox was not tested.
 - USB webcams: on a PC with a Radeon (model not given), the preview and photos work on 20261130-0804 with `/dev/video*`
   opened by hand; 20261130-1450 opens it. Recording video in the camera app does not work: the image has no media
   profiles ([#15](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/15)).
@@ -1048,7 +1062,7 @@ Not started, in rough order:
 | `audio/`, `wifi/`, `camera/` | HAL configuration; `wifi/pc-radios.sh` turns Wi-Fi back on when a laptop's Wi-Fi key lifts the radio's hardware block (Android does not follow rfkill) |
 | `sepolicy/` | vendor policy, and system_ext policy in `sepolicy/public` and `sepolicy/private` (SELinux is permissive while it is completed) |
 
-Tests: `python3 -m unittest` in `kernel/`, `initrd/`, `iso/`, `secureboot/`, `vulkan/`, `terminal/`, `bootlog/`, `rootdir/` and `addons/`, and `test_local_manifest.py` at the root; `secureboot/sb_boot_test.py` boots an ISO in QEMU.
+Tests: `python3 -m unittest` in `kernel/`, `initrd/`, `iso/`, `secureboot/`, `vulkan/`, `terminal/`, `bootlog/`, `touch/`, `rootdir/` and `addons/`, and `test_local_manifest.py` at the root; `secureboot/sb_boot_test.py` boots an ISO in QEMU.
 
 ## Trying it in a VM
 
@@ -1062,12 +1076,18 @@ device/pc/pc_x86_64/iso/run_vm.sh                 # live, nothing kept
 device/pc/pc_x86_64/iso/run_vm.sh --disk          # plus a 64 GB SATA disk (out/vm/disk.qcow2: GPT, EFI partition, ext4)
 device/pc/pc_x86_64/iso/run_vm.sh --disk --no-iso # the installed system
 device/pc/pc_x86_64/iso/run_vm.sh --res 1366x768 --bios
+device/pc/pc_x86_64/iso/run_vm.sh --tablet        # QEMU usb-tablet: absolute coordinates, as a touch screen
+device/pc/pc_x86_64/iso/run_vm.sh --virtio-tablet # virtio-tablet-pci: absolute coordinates, as a touch screen
 ```
 
-The mouse is relative (`usb-mouse`): Android has no class for absolute pointers without
-`BTN_TOUCH`, so QEMU's tablet does nothing; VMware's VMMouse is the same kind of device, and
-`pc-drivers.sh` switches it back to plain PS/2 at boot, so VMware hands over a relative mouse with the
-VM's default settings (click into the window to capture it, Ctrl+Alt releases it). On VMware,
+The mouse is relative (`usb-mouse`) unless `--tablet` or `--virtio-tablet` starts QEMU with its
+absolute pointing device instead. Both tablets are touch screens here (`touch/idc/QEMU_Tablet.idc`,
+`patches/frameworks/native`): a click is a touch down at the pointer's absolute position, a drag moves
+it, and a release lifts it. Android draws no cursor for a touch screen, so these two options pass
+`show-cursor=on` to QEMU's display; without it a tablet is blind clicking (QEMU 10 dropped the old
+`-show-cursor` option, use the display suboption). VMware's VMMouse is the same kind of absolute device without
+`BTN_TOUCH`; `pc-drivers.sh` switches it back to plain PS/2 at boot, so VMware hands over a relative
+mouse with the VM's default settings (click into the window to capture it, Ctrl+Alt releases it). On VMware,
 turn on "Accelerate 3D graphics": vmwgfx and Mesa's svga driver show the desktop with the RGBA
 fixes in `kernel/patches/0004`, `0005` and `patches/external/mesa3d/0002`. VirtualBox needs VMSVGA with 3D acceleration. QEMU's virtio-gpu does not come back from suspend:
 the VM has no S3/S4, and Android keeps the screen on when it finds the CPU's hypervisor flag.
