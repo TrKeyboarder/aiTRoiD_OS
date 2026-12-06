@@ -1,4 +1,4 @@
-From 0c50ccafeec329dc8958ee2b23f1b1e0797ab8f1 Mon Sep 17 00:00:00 2001
+From eb463c07f7f146cd95b1850c48a73defffc7251b Mon Sep 17 00:00:00 2001
 From: Mateus Seiboth <mateusseiboth@gmail.com>
 Date: Sun, 6 Dec 2026 09:35:28 -0400
 Subject: [PATCH] HOGP: serve every HID service of a device
@@ -23,8 +23,8 @@ mateusseiboth/android_device_pc_x86_64#166.
 Change-Id: I09170df3342848d6c8fb507f91af6dd3ef67595b
 ---
  system/bta/hh/bta_hh_int.h |  14 +-
- system/bta/hh/bta_hh_le.cc | 353 ++++++++++++++++++++++++++++++++++++-
- 2 files changed, 358 insertions(+), 9 deletions(-)
+ system/bta/hh/bta_hh_le.cc | 354 ++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 359 insertions(+), 9 deletions(-)
 
 diff --git a/system/bta/hh/bta_hh_int.h b/system/bta/hh/bta_hh_int.h
 index ca5d43a..a4acace 100644
@@ -62,7 +62,7 @@ index ca5d43a..a4acace 100644
  
    uint16_t proto_mode_handle;
 diff --git a/system/bta/hh/bta_hh_le.cc b/system/bta/hh/bta_hh_le.cc
-index ff65797..8ac631e 100644
+index ff65797..05ba980 100644
 --- a/system/bta/hh/bta_hh_le.cc
 +++ b/system/bta/hh/bta_hh_le.cc
 @@ -31,6 +31,7 @@
@@ -73,7 +73,15 @@ index ff65797..8ac631e 100644
  #include <list>
  #include <utility>
  #include <vector>
-@@ -623,6 +624,260 @@ static void bta_hh_le_deregister_input_notif(tBTA_HH_DEV_CB* p_dev_cb) {
+@@ -90,6 +91,7 @@ static const uint16_t bta_hh_uuid_to_rtp_type[BTA_LE_HID_RTP_UUID_MAX][2] = {
+ 
+ static void bta_hh_gattc_callback(tBTA_GATTC_EVT event, tBTA_GATTC* p_data);
+ static void bta_hh_le_add_dev_bg_conn(tBTA_HH_DEV_CB* p_cb);
++static void bta_hh_le_free_extra_maps(tBTA_HH_LE_HID_SRVC* p_srvc);
+ static void bta_hh_process_cache_rpt(tBTA_HH_DEV_CB* p_cb, tBTA_HH_RPT_CACHE_ENTRY* p_rpt_cache,
+                                      uint8_t num_rpt);
+ static bool bta_hh_le_iso_data_callback(const RawAddress& addr, uint16_t cis_conn_hdl,
+@@ -623,6 +625,260 @@ static void bta_hh_le_deregister_input_notif(tBTA_HH_DEV_CB* p_dev_cb) {
    }
  }
  
@@ -334,7 +342,7 @@ index ff65797..8ac631e 100644
  /*******************************************************************************
   *
   * Function         bta_hh_le_open_cmpl
-@@ -632,6 +887,7 @@ static void bta_hh_le_deregister_input_notif(tBTA_HH_DEV_CB* p_dev_cb) {
+@@ -632,6 +888,7 @@ static void bta_hh_le_deregister_input_notif(tBTA_HH_DEV_CB* p_dev_cb) {
   ******************************************************************************/
  static void bta_hh_le_open_cmpl(tBTA_HH_DEV_CB* p_cb) {
    if (p_cb->disc_active == BTA_HH_LE_DISC_NONE) {
@@ -342,7 +350,7 @@ index ff65797..8ac631e 100644
      bta_hh_le_hid_report_dbg(p_cb);
      bta_hh_le_register_input_notif(p_cb, p_cb->mode, true);
      bta_hh_sm_execute(p_cb, BTA_HH_OPEN_CMPL_EVT, NULL);
-@@ -1089,6 +1345,14 @@ void bta_hh_le_notify_enc_cmpl(tBTA_HH_DEV_CB* p_cb, const tBTA_HH_DATA* p_buf)
+@@ -1089,6 +1346,14 @@ void bta_hh_le_notify_enc_cmpl(tBTA_HH_DEV_CB* p_cb, const tBTA_HH_DATA* p_buf)
   * Parameters:
   *
   ******************************************************************************/
@@ -357,7 +365,7 @@ index ff65797..8ac631e 100644
  static void bta_hh_clear_service_cache(tBTA_HH_DEV_CB* p_cb) {
    tBTA_HH_LE_HID_SRVC* p_hid_srvc = &p_cb->hid_srvc;
  
-@@ -1096,6 +1360,7 @@ static void bta_hh_clear_service_cache(tBTA_HH_DEV_CB* p_cb) {
+@@ -1096,6 +1361,7 @@ static void bta_hh_clear_service_cache(tBTA_HH_DEV_CB* p_cb) {
    p_cb->dscp_info.descriptor.dsc_list = NULL;
  
    osi_free_and_reset((void**)&p_hid_srvc->rpt_map);
@@ -365,7 +373,7 @@ index ff65797..8ac631e 100644
    memset(p_hid_srvc, 0, sizeof(tBTA_HH_LE_HID_SRVC));
  }
  
-@@ -1326,7 +1591,30 @@ void bta_hh_le_save_report_map(tBTA_HH_DEV_CB* p_dev_cb, uint16_t len, uint8_t*
+@@ -1326,7 +1592,30 @@ void bta_hh_le_save_report_map(tBTA_HH_DEV_CB* p_dev_cb, uint16_t len, uint8_t*
    }
  }
  
@@ -397,7 +405,7 @@ index ff65797..8ac631e 100644
                                     uint16_t len, uint8_t* value, void* data) {
    if (status != GATT_SUCCESS) {
      log::error("error reading characteristic:{}", status);
-@@ -1334,6 +1622,14 @@ static void read_hid_report_map_cb(tCONN_ID /*conn_id*/, tGATT_STATUS status, ui
+@@ -1334,6 +1623,14 @@ static void read_hid_report_map_cb(tCONN_ID /*conn_id*/, tGATT_STATUS status, ui
    }
  
    tBTA_HH_DEV_CB* p_dev_cb = (tBTA_HH_DEV_CB*)data;
@@ -412,7 +420,7 @@ index ff65797..8ac631e 100644
    bta_hh_le_save_report_map(p_dev_cb, len, value);
  }
  
-@@ -1470,10 +1766,13 @@ static void read_pref_conn_params_cb(tCONN_ID /*conn_id*/, tGATT_STATUS status,
+@@ -1470,10 +1767,13 @@ static void read_pref_conn_params_cb(tCONN_ID /*conn_id*/, tGATT_STATUS status,
   * Parameters:
   *
   ******************************************************************************/
@@ -428,7 +436,7 @@ index ff65797..8ac631e 100644
  
    for (const gatt::Characteristic& charac : service->characteristics) {
      if (!charac.uuid.Is16Bit()) {
-@@ -1483,6 +1782,12 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
+@@ -1483,6 +1783,12 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
      uint16_t uuid16 = charac.uuid.As16Bit();
      log::info("{} {}", bta_hh_uuid_to_str(uuid16), charac.uuid.ToString());
  
@@ -441,7 +449,7 @@ index ff65797..8ac631e 100644
      switch (uuid16) {
        case GATT_UUID_HID_CONTROL_POINT:
          p_dev_cb->hid_srvc.control_point_handle = charac.value_handle;
-@@ -1497,13 +1802,16 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
+@@ -1497,13 +1803,16 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
          BtaGattQueue::ReadCharacteristic(p_dev_cb->conn_id, charac.value_handle,
                                           read_hid_report_map_cb, p_dev_cb);
          /* descriptor is optional */
@@ -462,7 +470,7 @@ index ff65797..8ac631e 100644
          if (p_rpt == NULL) {
            log::error("Add report entry failed !!!");
            break;
-@@ -1533,6 +1841,10 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
+@@ -1533,6 +1842,10 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
      }
    }
  
@@ -473,7 +481,7 @@ index ff65797..8ac631e 100644
    /* Make sure PROTO_MODE is processed as last */
    for (const gatt::Characteristic& charac : service->characteristics) {
      if (charac.uuid == Uuid::From16Bit(GATT_UUID_HID_PROTO_MODE)) {
-@@ -1546,6 +1858,7 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
+@@ -1546,6 +1859,7 @@ static void bta_hh_le_parse_hogp_service(tBTA_HH_DEV_CB* p_dev_cb, const gatt::S
  void bta_hh_le_srvc_init(tBTA_HH_DEV_CB* p_dev_cb, uint16_t handle) {
    p_dev_cb->hid_srvc.state = BTA_HH_SERVICE_DISCOVERED;
    p_dev_cb->hid_srvc.srvc_inst_id = handle;
@@ -481,7 +489,7 @@ index ff65797..8ac631e 100644
    p_dev_cb->hid_srvc.proto_mode_handle = 0;
    p_dev_cb->hid_srvc.control_point_handle = 0;
  }
-@@ -1580,9 +1893,19 @@ static void bta_hh_le_srvc_search_cmpl(tBTA_GATTC_SEARCH_CMPL* p_data) {
+@@ -1580,9 +1894,19 @@ static void bta_hh_le_srvc_search_cmpl(tBTA_GATTC_SEARCH_CMPL* p_data) {
    const gatt::Service* scp_service = nullptr;
    const gatt::Service* headtracker_service = nullptr;
  
@@ -501,7 +509,7 @@ index ff65797..8ac631e 100644
          hogp_service == nullptr) {
        // TODO(b/286413526): The current implementation connects to the first HID
        // service, in the case of multiple HID services being present. As a
-@@ -1592,6 +1915,8 @@ static void bta_hh_le_srvc_search_cmpl(tBTA_GATTC_SEARCH_CMPL* p_data) {
+@@ -1592,6 +1916,8 @@ static void bta_hh_le_srvc_search_cmpl(tBTA_GATTC_SEARCH_CMPL* p_data) {
        if (interop_match_vendor_product_ids(INTEROP_MULTIPLE_HOGP_SERVICE_CHOOSE_THIRD,
                                             p_dev_cb->dscp_info.vendor_id,
                                             p_dev_cb->dscp_info.product_id)) {
@@ -510,7 +518,7 @@ index ff65797..8ac631e 100644
          num_hid_service++;
          if (num_hid_service < HID_PREFERRED_SERVICE_INDEX_3) {
            continue;
-@@ -1611,7 +1936,19 @@ static void bta_hh_le_srvc_search_cmpl(tBTA_GATTC_SEARCH_CMPL* p_data) {
+@@ -1611,7 +1937,19 @@ static void bta_hh_le_srvc_search_cmpl(tBTA_GATTC_SEARCH_CMPL* p_data) {
  
    if (hogp_service != nullptr) {
      log::verbose("have HOGP service inst_id={}", p_dev_cb->hid_srvc.srvc_inst_id);
