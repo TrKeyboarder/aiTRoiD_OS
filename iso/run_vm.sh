@@ -11,6 +11,8 @@
 #   run_vm.sh --no-iso        boot only from the virtual disk (needs --disk)
 #   run_vm.sh --log FILE      saves the serial console (kernel and init messages) to FILE
 #   run_vm.sh --direct        skips the firmware and GRUB: QEMU loads the ISO's kernel and initrd itself
+#   run_vm.sh --tablet        usb-tablet instead of the relative mouse: absolute coordinates, as a touch screen
+#   run_vm.sh --virtio-tablet virtio-tablet-pci instead of the relative mouse: absolute coordinates, as a touch screen
 set -euo pipefail
 
 TOP=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -22,6 +24,7 @@ BIOS=0
 USE_ISO=1
 LOG=
 DIRECT=0
+POINTER=usb-mouse
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--disk) DISK=1 ;;
@@ -31,18 +34,24 @@ while [ $# -gt 0 ]; do
 		--no-iso) USE_ISO=0 ;;
 		--log) LOG=$2; shift ;;
 		--direct) DIRECT=1 ;;
+		--tablet) POINTER=usb-tablet ;;
+		--virtio-tablet) POINTER=virtio-tablet-pci ;;
 		*) echo "unknown option: $1"; exit 1 ;;
 	esac
 	shift
 done
 
 mkdir -p "$DIR"
+# An absolute tablet is a touch screen, not a pointer: Android draws no cursor, so keep QEMU's
+# (show-cursor=on for the display; QEMU has no separate -show-cursor option).
+VM_DISPLAY=sdl,gl=on
+[ "$POINTER" = usb-mouse ] || VM_DISPLAY=sdl,gl=on,show-cursor=on
 # No S3/S4: QEMU's virtio-gpu (virgl) does not come back from suspend and the screen would freeze
 # when Android sleeps after the screen times out.
 ARGS=(-enable-kvm -cpu host -smp 4 -m 6G -machine q35,vmport=off -name "LineageOS for PCs"
 	-global ICH9-LPC.disable_s3=1 -global ICH9-LPC.disable_s4=1
-	-device "virtio-vga-gl,xres=${RES%x*},yres=${RES#*x}" -display sdl,gl=on
-	-device qemu-xhci -device usb-mouse -device usb-kbd
+	-device "virtio-vga-gl,xres=${RES%x*},yres=${RES#*x}" -display "$VM_DISPLAY"
+	-device qemu-xhci -device "$POINTER" -device usb-kbd
 	-netdev user,id=n -device virtio-net-pci,netdev=n)
 
 if [ "$DIRECT" = 1 ]; then
