@@ -3,6 +3,12 @@
 Device tree for `lineage_pc_x86_64`: LineageOS (Android 17) on ordinary PCs, installed into a folder on
 an existing partition and booted through GRUB, in the spirit of Android-x86 and BlissOS.
 
+## Download
+
+- ISOs: [SourceForge](https://sourceforge.net/projects/capivaos/files/android-17/) or the faster
+  [Google Drive mirror](https://drive.google.com/drive/folders/1AagGNpQH3B95SoMwQtx95HVGm5BQeh1N?usp=drive_link).
+- Installed systems update themselves from the **System updates** app.
+
 ## Status
 
 | Part | State |
