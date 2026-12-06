@@ -24,9 +24,19 @@ export LOCALVERSION=
 MAKE=(make -C "$SRC" O="$OUT" LLVM=1 PATH="$CLANG:$PATH")
 
 mkdir -p "$OUT"
-# Our fixes on top of upstream (kernel/patches/*.patch), each applied once.
+# Our fixes on top of upstream (kernel/patches/*.patch), in name order. Several change the same lines
+# (0008 and 0020-0022 in ov5693.c and ipu-bridge), so "already applied" can't be told patch by patch:
+# every file they touch goes back to upstream first, then the whole set is applied again.
+OUR_FILES=$(cat "$HERE"/patches/*.patch | git -C "$SRC" apply --numstat | cut -f3 | sort -u)
+for file in $OUR_FILES; do
+    if git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null; then
+        git -C "$SRC" checkout -q HEAD -- "$file"
+    else
+        rm -f "$SRC/$file"
+    fi
+done
 for patch in "$HERE"/patches/*.patch; do
-    git -C "$SRC" apply --reverse --check "$patch" 2>/dev/null || git -C "$SRC" apply "$patch"
+    git -C "$SRC" apply "$patch"
 done
 
 # Microsoft Surface support from linux-surface (external/linux-surface, our fork of
