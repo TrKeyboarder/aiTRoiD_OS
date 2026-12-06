@@ -503,6 +503,12 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   (Chuwi MiniBook X, #142) the image came out turned 90°, so `rootdir/pc-camera.sh` (init.pc.rc, post-fs, DMI match)
   binds `camera/external_camera_config_portrait_panel.xml` (`Orientation degree="90"`) over
   `/vendor/etc/external_camera_config.xml` before the camera HAL starts. Add another model to `is_portrait_panel`.
+- **MacBook keyboard backlight** (#158): applesmc registers the LED `smc::kbd_backlight`, but under the SMC
+  platform device, so Android's input reader never attached it to the keyboard and F5/F6 did nothing.
+  `touch/idc/apple-kbd-backlight.idc` (installed by `device.mk` for the internal keyboard product ids
+  0223 to 0264 of Apple) sets `device.additionalSysfsLedsNode` to that LED, and `rootdir/ueventd.rc`
+  makes its `brightness` writable by `system`. The keys then go through Android's own keyboard backlight
+  controller (needs the Apple fn keys in media mode, the hid-apple default).
 - **Touchpad calibration**: `touch/idc/` holds IDC files that `device.mk` installs in `/vendor/usr/idc/`.
   `Vendor_04f3_Product_009a.idc` (Elan I2C touchpad of the Acer Chromebook Spin 11 R751T, #86) lowers
   libgestures' tap pressure threshold, because the pad reports pressure 5 to 18 on a light tap. Only the
