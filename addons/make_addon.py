@@ -54,6 +54,9 @@ GOOGLE_FILES = [
     ("product/app/Chrome/Chrome.apk", "system/product/app/Chrome/Chrome.apk"),
     ("product/app/TrichromeLibrary/TrichromeLibrary.apk",
      "system/product/app/TrichromeLibrary/TrichromeLibrary.apk"),
+    # The screen reader and its voice, as on a Googlebook (#156).
+    ("product/app/talkback/talkback.apk", "system/product/app/talkback/talkback.apk"),
+    ("product/app/GoogleTTS/GoogleTTS.apk", "system/product/app/GoogleTTS/GoogleTTS.apk"),
     ("product/apex/com.google.android.gmssystem.prodvic.apex",
      "system/product/apex/com.google.android.gmssystem.apex"),
     ("system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk",
