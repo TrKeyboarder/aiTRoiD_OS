@@ -999,8 +999,10 @@ a hosts file cannot tell the apps apart). Details: packages/apps/PcAdBlock/READM
 
 Off by default. Settings > System > Root access (shown while Developer options are on) turns on `su` for apps; each
 app then needs your approval in a prompt, remembered in the Root manager app, which also lists the apps that asked
-and a log of root use. Turning the switch off refuses every new `su` at once. Our own `su` and root service
-were chosen over KernelSU, which has no support for a non-GKI x86_64 7.x kernel. Details:
+and a log of root use. With the switch off there is no `su` on the device under any name or path a root detector
+checks (the client is `/system_ext/bin/pcroot/pcroot-client`, on no PATH, and a root the person adds is not
+shadowed); turning the switch on mounts it as `/vendor/xbin/su` and turning it off removes it, in every process,
+without a reboot. Our own `su` and root service were chosen over KernelSU, which has no support for a non-GKI x86_64 7.x kernel. Details:
 packages/apps/PcRoot/README.md.
 
 ## Desktop
