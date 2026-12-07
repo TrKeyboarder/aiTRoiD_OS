@@ -527,6 +527,16 @@ HAL kept opening the jack's PCM 0 (the DMIC lookup had the same exact match and 
 selects the RT1316 amplifier's `RX Channel Select` as the UCM profile does: `L,R` for a single amplifier (the mono topology),
 `L,L` and `R,R` for a pair.
 
+The Lenovo Chromebook 500e Gen 3 (Google Boten, Jasper Lake, SOF with RT5682 and RT1015, #197) has no NHLT table either,
+and its capture PCMs are `DMIC (*)` (device 5, 48 kHz) and `DMIC16kHz (*)` (device 6, 16 kHz only). With
+`vendor.audio.mic.alsa` set by hand the HAL still failed with `cannot set hw params: Invalid argument`: the topology's
+DMIC PCMs take two channels at least (and only some formats), and the HAL opened the PCM with exactly what the recording
+stream asks for, a single channel. The audio HAL patch `0013` reads the PCM's parameters (`pcm_params_get`) before opening
+a built-in capture PCM and uses the closest format and channel count it takes, then converts to the stream's in the capture
+thread (S16/S24/S32/float, extra microphones dropped, mono as the mean of the first two). The sample rate is never changed:
+the 48 kHz `DMIC (*)` is the one `pc-audio.sh` publishes (the 16 kHz one does not match the lookup). No kernel option is
+needed: the Jasper Lake machine driver does not use the DMIC count of the NHLT table to pick its topology.
+
 A desktop has no internal microphone, and a USB webcam's is the only one (#141). The Sonix onn. 4K Webcam (3938:1390)
 registered no capture PCM, so `0019` gives it a quirk (mixer errors ignored, and the new `SKIP_VALIDATION` flag, which
 accepts its descriptors as the `skip_validation` module parameter would, for this device only), and
