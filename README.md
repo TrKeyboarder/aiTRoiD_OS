@@ -198,6 +198,12 @@ every build signed with the same key. The ISO carries the same steps in pt-BR an
 `EFI/LineageOS` and points the UEFI boot entry at shim; when the key is not enrolled it offers to queue the
 enrollment (as `mokutil --import` does), so the next start only asks to confirm it with a password.
 
+The signed GRUB has every command the menu uses built in (`INSTALL_GRUB_MODULES` in `iso/build_iso.py`), `loadenv`
+included: "Remember the last choice" in the startup menu calls `load_env`/`save_env` on a 1024-byte `grubenv` next
+to `grub.cfg`. Without that module GRUB printed an error at every start (Secure Boot loads no module from disk).
+pc-installd keeps `grubenv` only where GRUB can write it in place (ext4 and the ESP's vfat); on f2fs, btrfs, ntfs,
+exfat and the like the menu has no `save_env` and the startup menu page says remembering is unavailable.
+
 ### Secure Boot keys for your build
 
 Every build is signed with the builder's own key pair; nothing in the tree holds one.

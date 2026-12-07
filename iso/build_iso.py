@@ -46,7 +46,7 @@ INSTALL_GRUB_PREFIX = '/EFI/LineageOS'
 INSTALL_GRUB_MODULES = ('part_gpt', 'part_msdos', 'fat', 'ext2', 'f2fs', 'btrfs', 'ntfs', 'exfat', 'iso9660',
                         'search', 'search_fs_file', 'search_fs_uuid', 'normal', 'linux', 'configfile', 'echo',
                         'test', 'all_video', 'efi_gop', 'gfxterm', 'font', 'gzio', 'xzio', 'zstd', 'reboot',
-                        'halt', 'chain', 'efifwsetup')
+                        'halt', 'chain', 'efifwsetup', 'loadenv')
 # The live ISO's GRUB for UEFI: the same, plus cat for the Secure Boot help entry.
 ISO_GRUB_PREFIX = '/boot/grub'
 ISO_GRUB_MODULES = INSTALL_GRUB_MODULES + ('cat', 'search_label')
