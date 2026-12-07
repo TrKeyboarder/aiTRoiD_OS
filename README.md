@@ -1177,7 +1177,8 @@ Two more options sit next to it in Settings > System:
   With gesture navigation there are no buttons, and the apps button and icons keep their place at the left
   (the status window goes to the right edge). The start menu (All Apps panel) opens at the left, above the apps
   button, and the button has its own icon (three dots and a magnifier, `ic_taskbar_all_apps_start`, tinted with the
-  theme). A change in the width of the status contents lays the icons out again, it does not recreate the taskbar.
+  theme, scaled up to fill the pill). In the notification center the Clear all button works in both bar layouts: on a wide screen
+  the notification stack is never made untouchable when Quick Settings opens with it. A change in the width of the status contents lays the icons out again, it does not recreate the taskbar.
 - **Media player on the bar** (`pc_media_chip`, 1 when unset): off hides the media chip and its popup.
 - **Auto hide the bars** (`pc_bar_autohide`, 0 when unset, two bars and Single bar): the taskbar, and the top bar
   of the two bars layout, hide, and apps (maximized and fullscreen windows too) use the whole screen. Each bar
