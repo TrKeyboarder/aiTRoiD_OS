@@ -1042,6 +1042,14 @@ Two more options sit next to it in Settings > System:
   start at the left edge, like Windows 10, and Back, Home and Overview go to the right end, after the status
   contents. The status window leaves `PcBarSettings.CLASSIC_NAV_RESERVE_DP` free at the right edge for them.
 - **Media player on the bar** (`pc_media_chip`, 1 when unset): off hides the media chip and its popup.
+- **Auto hide the bars** (`pc_bar_autohide`, 0 when unset, two bars and Single bar): the taskbar, and the top bar
+  of the two bars layout, hide, and apps (maximized and fullscreen windows too) use the whole screen. Each bar
+  provides no inset (the taskbar reports 0 to `TaskbarInsetsController`, the top bar provides no status bar inset)
+  and `DisplayLayout` leaves them out of the desktop's maximize bounds. While hidden, the bar's window is a
+  4 dp strip at the screen's edge: the pointer reaching it, or a touch on it, shows the bar over the apps,
+  without pushing them. It hides 0.6 s after the pointer leaves, or 4 s after a touch, and stays while a popup,
+  a drag or the app list is open. In the Single bar, SystemUI's status window follows the taskbar through
+  `Settings.System` `pc_bar_revealed`. Same screen as the layout (Settings > System > Taskbar).
 
 SystemUI and the taskbar read the setting when they start. On a change SystemUI ends its process (the
 system starts it again) and the taskbar is recreated, so the switch is live after a moment.
