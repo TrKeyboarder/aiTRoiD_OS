@@ -963,7 +963,9 @@ Notes:
   `OVTID858`) were not in ipu-bridge's list, so no sensor was connected. `kernel/patches/0020` to `0022` add the
   ids, the GPIO type 0x08 power rail of its INT3472 and the OV13858's own power-up, after the linux-surface
   Surface Pro 9 camera change (#130, not tested yet). This only makes the sensors appear as V4L2 subdevices; the
-  cameras still need a libcamera HAL (#19).
+  cameras still need a libcamera HAL (#19). The rear OV13858 streams cleanly. The front OV5693 streamed with a
+  "Frame sync error" on every frame (only the first line arrived) while its clock lane was gated; `0025` leaves the
+  gate off for `OVTI5693` (it stays for `INT33BE`), not tested yet.
 - **Surface Laptop Go 2**: multi-touch, the hotkeys, the lid, sound and the camera work, and the battery lasts well.
   Videos play well in the YouTube app, the browser and from files. In Call of Duty Mobile the touch screen counts as an external
   controller (touch works, its on-screen controls hide), and the game stutters for about a minute when the CPU
