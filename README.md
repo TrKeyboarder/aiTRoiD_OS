@@ -615,6 +615,16 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   and `0006`, #72). An AVS volume control starts at its maximum: the DMIC topology's `DMIC Volume` started at 0 and the
   microphone recorded silence (`kernel/patches/0013`, #59). The kernel skips HD Audio jack events of a codec without a driver, which panicked a PC
   that restarted right after boot (`kernel/patches/0010`, #80).
+- **Playback delay and crackle** (#167): playback went through three buffers of 4096 frames in series (the mixer's,
+  the audio HAL's pipe and the sound card's), about a third of a second between a GBA emulator and the speaker,
+  and the HAL paced the stream like the emulator, which skipped a whole buffer of sound each time AudioFlinger was
+  late (`logcat -s AHAL_StreamPrimary` showed `skipping transfer (4096 frames)` hundreds of times while Eden played).
+  `patches/hardware/interfaces/0010` makes playback write straight to the sound card from the stream's worker (the
+  blocking write paces it; nothing is dropped or skipped) and sets the primary output's buffer to 20 ms (1024 frames at
+  48 kHz) instead of 85 ms. Capture keeps its pipe and buffer. There is still no fast (`FAST`/`RAW`) or MMAP output:
+  the policy has only the primary output, so AudioFlinger logs `mismatch between requested flags` for Oboe/AAudio
+  low-latency streams and serves them from the normal mixer. A second output on the same HDA PCM would need the HAL to
+  mix, so it is not offered yet.
 - **Slow drivers**: `kernel/modules.blocklist` keeps modules whose probe takes seconds out of ueventd, which loads
   one module at a time and makes no device node meanwhile; `rootdir/pc-slow-modules.sh` loads them in the
   background. hp-wmi took 2 s on an HP Pavilion x360, long enough for apexd to give up and Android to reboot in a
