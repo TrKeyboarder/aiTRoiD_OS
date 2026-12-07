@@ -813,6 +813,9 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   `KEY_WAKEUP` after a resume goes out only when something else than the clock woke it (`kernel/patches/0016-*`).
   The Wacom touch screen of the Lenovo IdeaPad Flex 5 14ARE05 (056A:5218) is reset on resume, since it answered
   all ones after S3 and touch stayed dead until the next resume (`kernel/patches/0017-*`, #136).
+  A touch screen contact that never gets its release (the same screen, #136) no longer kills touch until the
+  screen is locked: InputDispatcher (our `frameworks/native`) ends the old touch when the next finger goes down,
+  also when it goes down as a second pointer while only gesture monitors (swipe-up) hold the old contact.
   A firmware that lists S3 but sets the "low power S0" flag made the kernel sleep with `s2idle`, which drained a Lenovo
   ThinkBook 21DM (i5-1235U) by 4% an hour with the lid closed: `pc-wakeup.sh` now selects `deep` (S3) in
   `/sys/power/mem_sleep` when the firmware offers it. `androidboot.pc.mem_sleep=s2idle` on the kernel command line keeps
