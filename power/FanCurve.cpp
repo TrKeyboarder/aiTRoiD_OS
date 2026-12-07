@@ -56,6 +56,8 @@ std::string deviceNamed(const char* driver) {
     for (const std::string& hwmon : listDir(kHwmon)) {
         const std::string dir = std::string(kHwmon) + "/" + hwmon;
         if (readValue(dir + "/name") == driver) return dir;
+        // applesmc registers a bare hwmon device: its name and fanN_* files live on the platform device.
+        if (readValue(dir + "/device/name") == driver) return dir + "/device";
     }
     return "";
 }
