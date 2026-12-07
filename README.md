@@ -1027,6 +1027,14 @@ Two more options sit next to it in Settings > System:
 SystemUI and the taskbar read the setting when they start. On a change SystemUI ends its process (the
 system starts it again) and the taskbar is recreated, so the switch is live after a moment.
 
+The notifications in that panel never fade out as the quick settings expand: in the shade's dual mode AOSP fades
+them on a narrow screen, where the quick settings cover them, but on a wide screen (smallest width 600 dp or more)
+both are shown at once and the fade left an empty card (#182, frameworks/base `SharedNotificationContainerViewModel`).
+
+Settings > System > Status bar (LineageParts) hides the options the desktop bars ignore: clock position, the
+clock's auto hide, quick pulldown, the brightness slider's show and position, and the network traffic position
+(`patches/packages/apps/LineageParts`).
+
 ## To do
 
 Not started, in rough order:
