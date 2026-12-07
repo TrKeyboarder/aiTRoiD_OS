@@ -23,7 +23,7 @@ vendor_restricted_prop(vendor_pc_modem_prop)
 get_prop(system_app, vendor_pc_modem_prop)
 
 # The FaceTime HD camera's firmware download (rootdir/pc-facetimehd-firmware.sh): Diagnostics starts it with ctl.start, init's
-# service sets state (downloading, installed or failed) and Diagnostics reads it.
+# service sets state (downloading, installed or failed), and reason when it failed, and Diagnostics reads them.
 vendor_restricted_prop(vendor_pc_facetimehd_prop)
 get_prop(system_app, vendor_pc_facetimehd_prop)
 

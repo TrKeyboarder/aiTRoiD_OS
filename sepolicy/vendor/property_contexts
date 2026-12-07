@@ -53,6 +53,7 @@ vendor.pc.modem.mtu u:object_r:vendor_pc_modem_prop:s0 exact int
 
 # The FaceTime HD camera's firmware (rootdir/pc-facetimehd-firmware.sh): state tells how the download is going.
 vendor.pc.facetimehd.state u:object_r:vendor_pc_facetimehd_prop:s0 exact string
+vendor.pc.facetimehd.reason u:object_r:vendor_pc_facetimehd_prop:s0 exact string
 
 # Set by pc-crypto.sh (rootdir/): whether /data is encrypted on this boot (encrypted or unsupported; file or none).
 vendor.pc.crypto.state u:object_r:vendor_pc_crypto_prop:s0 exact string

@@ -158,6 +158,8 @@ PRODUCT_PACKAGES += \
 
 # curl: pc-facetimehd-firmware.sh downloads the FaceTime HD camera's firmware from Apple with range requests.
 PRODUCT_PACKAGES += curl
+# xz for pc-facetimehd-firmware.sh (toybox has none): xzcat/
+PRODUCT_PACKAGES += pc-xzcat
 
 # SurfaceFlinger's client target in BGRA_8888 (DRM ARGB8888): every KMS driver scans it out, while
 # virtio-gpu (QEMU/KVM) refuses RGBA_8888 framebuffers and the screen stays black.

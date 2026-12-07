@@ -8,7 +8,9 @@
 # xz chunks that hold the camera's driver (AppleCameraInterface) and helper (AppleCameraAssistant) are fetched with HTTP
 # range requests, about 18 MB. Everything extracted is checked against its pinned SHA-256 before it is installed, so the
 # connection does not have to be trusted for the content.
-# Progress is in vendor.pc.facetimehd.state: downloading, installed or failed.
+# Progress is in vendor.pc.facetimehd.state: downloading, installed or failed. A failure also sets
+# vendor.pc.facetimehd.reason (network, clock, apple, damaged, tools or storage) for Diagnostics, and every step and the
+# exact error go to logcat (logcat -s pc-facetimehd-fw). Toybox has no xz, so the chunks are unpacked by pc-xzcat (xzcat/).
 URL=https://updates.cdn-apple.com/2019/cert/041-90765-20191011-837e856d-b522-4865-b64c-641048ed77c4/macOSUpdCombo10.12.6.dmg
 CACERTS=/system/etc/security/cacerts
 
@@ -43,30 +45,62 @@ SETFILES='
 '
 
 store=/metadata/pc-firmware/facetimehd
+XZCAT=/vendor/bin/pc-xzcat
+TAG=pc-facetimehd-fw
 work=
-log() { echo "pc-facetimehd-firmware: $*" > /dev/kmsg; }
+# Not named log: that would hide the log command (/system/bin/log) this calls.
+note() { log -t "$TAG" "$*" 2> /dev/null; echo "$TAG: $*" > /dev/kmsg 2> /dev/null; }
 state() { setprop vendor.pc.facetimehd.state "$1"; }
-fail() { log "$1"; state failed; rm -rf "$work"; exit 1; }
+# fail REASON MESSAGE: REASON is the short code Diagnostics turns into a sentence, MESSAGE is for the log.
+fail() {
+    note "failed ($1): $2"
+    setprop vendor.pc.facetimehd.reason "$1"
+    state failed
+    cd /
+    rm -rf "$work"
+    exit 1
+}
 
 # Bytes [offset, offset + size) of a file. Head and tail both read all their input, so no pipe breaks early.
 slice() { head -c "$(($2 + $3))" "$1" | tail -c "$3"; }
 
 check() {
-    [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ] || fail "$1 is not the file Apple published (checksum)"
+    [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ] || fail damaged "$1 is not the file Apple published (checksum)"
+    note "$1 checked"
+}
+
+# What a curl exit code means for the person: a wrong clock (certificates), Apple's side, or no network.
+curl_reason() {
+    case $1 in
+        60 | 58 | 59 | 77 | 83 | 91) echo clock ;;
+        22) echo apple ;;
+        *) echo network ;;
+    esac
 }
 
 # One pbzx chunk (a complete xz stream) of the update, decompressed into the file $2.
 fetch_chunk() {
-    curl -sfL --capath $CACERTS -r "$1" -o "$work/raw.xz" "$URL" || fail "cannot download from Apple (no network?)"
-    xzcat "$work/raw.xz" > "$2" || fail "Apple's download is damaged"
+    note "downloading bytes $1 from Apple"
+    curl -sSL --capath "$CACERTS" --connect-timeout 20 --max-time 900 --retry 3 --retry-all-errors --retry-delay 3 \
+        -f -r "$1" -o "$work/raw.xz" "$URL" 2> "$work/curl.err"
+    code=$?
+    [ "$code" -eq 0 ] || fail "$(curl_reason $code)" "curl exit $code for bytes $1: $(cat "$work/curl.err") (date: $(date))"
+    note "got $(wc -c < "$work/raw.xz") bytes, unpacking"
+    "$XZCAT" < "$work/raw.xz" > "$2" 2> "$work/xz.err" || fail damaged "pc-xzcat: $(cat "$work/xz.err")"
     rm -f "$work/raw.xz"
 }
 
-[ -f "$store/firmware.bin" ] && [ -f "$store/1675_01XX.dat" ] && { state installed; exec /system/bin/sh /vendor/bin/pc-facetimehd.sh; }
+for tool in curl "$XZCAT" sha256sum gzip head tail mktemp cut wc; do
+    command -v "$tool" > /dev/null 2>&1 || fail tools "$tool is missing from this system"
+done
 
+[ -f "$store/firmware.bin" ] && [ -f "$store/1675_01XX.dat" ] && { note "already installed"; state installed; exec /system/bin/sh /vendor/bin/pc-facetimehd.sh; }
+
+setprop vendor.pc.facetimehd.reason ""
 state downloading
-work=$(mktemp -d /data/local/tmp/facetimehd.XXXXXX) || fail "no room to work in"
-cd "$work" || fail "no room to work in"
+note "started (date: $(date))"
+work=$(mktemp -d /data/local/tmp/facetimehd.XXXXXX) || fail storage "cannot make a work folder in /data/local/tmp"
+cd "$work" || fail storage "cannot enter $work"
 
 fetch_chunk $DRV_RANGE1 chunk1
 fetch_chunk $DRV_RANGE2 chunk2
@@ -74,7 +108,7 @@ tail -c $DRV_TAIL1 chunk1 > driver
 head -c $DRV_HEAD2 chunk2 >> driver
 rm -f chunk1 chunk2
 check driver $DRV_HASH
-slice driver $FW_OFFSET $FW_SIZE | gzip -dc > firmware.bin
+slice driver $FW_OFFSET $FW_SIZE | gzip -dc > firmware.bin 2> /dev/null
 rm -f driver
 check firmware.bin $FW_HASH
 
@@ -90,17 +124,17 @@ while read -r name offset size hash; do
 done <<ENDSETFILES
 $SETFILES
 ENDSETFILES
-[ -f 1675_01XX.dat ] || fail "the sensor files were not extracted"
+[ -f 1675_01XX.dat ] || fail damaged "the sensor files were not extracted"
 rm -f assistant
 
 # The files go in together, firmware last: pc-facetimehd.sh starts the camera when firmware.bin is there.
-mkdir -p "$store" || fail "cannot write /metadata"
+mkdir -p "$store" || fail storage "cannot write /metadata"
 for file in *_01XX.dat firmware.bin; do
-    cp "$file" "$store/$file.tmp" && mv "$store/$file.tmp" "$store/$file" || fail "cannot write $store/$file"
+    cp "$file" "$store/$file.tmp" && mv "$store/$file.tmp" "$store/$file" || fail storage "cannot write $store/$file"
 done
 chmod 0644 "$store"/*
 cd /
 rm -rf "$work"
-log "firmware installed"
+note "firmware installed"
 state installed
 exec /system/bin/sh /vendor/bin/pc-facetimehd.sh

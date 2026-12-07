@@ -727,7 +727,15 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   camera HAL did not list: `patches/hardware/interfaces/0011` adds YUYV (converted with `libyuv::YUY2ToI420`; a
   webcam with both keeps MJPEG) and reports a camera on the PCI bus as the front camera, like a built-in USB
   webcam. Not checked on a MacBook yet (see Tested devices). `pc-facetimehd-firmware.sh` needs `curl` (added to the
-  image), `xzcat`, `sha256sum` and `gzip` from toybox.
+  image, HTTPS with Android's CA folder), `sha256sum`, `gzip`, `head` and `tail` from toybox, and `pc-xzcat`
+  (`xzcat/`, built on `liblzma` of external/lzma, installed in `/vendor/bin`) because toybox has no `xz` or `xzcat`:
+  that missing tool made the first version fail on every Android PC with "Could not download the firmware from Apple"
+  (#185), although the script had run fine on a Linux host. Every step and the exact error go to logcat
+  (`logcat -s pc-facetimehd-fw`, with curl's exit code and the PC's date). On failure `vendor.pc.facetimehd.state` is
+  `failed` and `vendor.pc.facetimehd.reason` says why (`network`, `clock` for certificate errors from a wrong date,
+  `apple` for an HTTP error from Apple's server, `damaged` for a bad download or checksum, `storage`, `tools`), and
+  Diagnostics shows the matching sentence. The service runs as `root` in init's shell domain while SELinux is
+  permissive; it needs its own domain (network, `/metadata`, `/data/local/tmp`, the properties) before enforcing.
 - **Discrete GPU off when idle** (#189, `rootdir/pc-gpu-power.sh`, post-fs, before the composer opens the cards):
   - *MacBook with gmux* (apple-gmux, built in: `kernel/config.d/gmux.config`): the firmware leaves the panel mux on the
     discrete Radeon when the system is not macOS, so i915 could not read the eDP link ("failed to retrieve link
