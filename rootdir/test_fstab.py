@@ -1,5 +1,5 @@
 """vold mounts USB sticks and memory cards (public volumes) from the voldmanaged entries of fstab.pc;
-pc-init mounts the system itself, so the fstab has nothing else."""
+pc-init mounts the system itself, so the only other entry is /data, which vold reads for its encryption options."""
 
 import fnmatch
 import unittest
@@ -7,7 +7,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 FSTAB = (ROOT / "fstab.pc").read_text()
-ENTRIES = [line.split() for line in FSTAB.splitlines() if line.strip() and not line.startswith("#")]
+ALL_ENTRIES = [line.split() for line in FSTAB.splitlines() if line.strip() and not line.startswith("#")]
+ENTRIES = [entry for entry in ALL_ENTRIES if entry[1] != "/data"]
+DATA_ENTRIES = [entry for entry in ALL_ENTRIES if entry[1] == "/data"]
 
 
 def find_label(sysfs_path):

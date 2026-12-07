@@ -91,6 +91,10 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/rootdir/pc-slow-modules.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-slow-modules.sh \
     device/pc/pc_x86_64/rootdir/pc-tablet.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-tablet.sh \
     device/pc/pc_x86_64/rootdir/pc-camera.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-camera.sh \
+    device/pc/pc_x86_64/rootdir/pc-crypto.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-crypto.sh \
+    device/pc/pc_x86_64/rootdir/pc-facetimehd.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-facetimehd.sh \
+    device/pc/pc_x86_64/rootdir/pc-facetimehd-firmware.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-facetimehd-firmware.sh \
+    device/pc/pc_x86_64/camera/facetimehd-firmware-README.txt:$(TARGET_COPY_OUT_VENDOR)/firmware/facetimehd/README.txt \
     device/pc/pc_x86_64/rootdir/pc-wakeup.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-wakeup.sh \
     device/pc/pc_x86_64/rootdir/pc-audio.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-audio.sh \
     device/pc/pc_x86_64/rootdir/pc-headless-apps.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-headless-apps.sh \
@@ -150,6 +154,9 @@ PRODUCT_PACKAGES += \
     android.hardware.drm-service-lazy.clearkey \
     vulkan.pc \
     pc-vulkan-probe
+
+# curl: pc-facetimehd-firmware.sh downloads the FaceTime HD camera's firmware from Apple with range requests.
+PRODUCT_PACKAGES += curl
 
 # SurfaceFlinger's client target in BGRA_8888 (DRM ARGB8888): every KMS driver scans it out, while
 # virtio-gpu (QEMU/KVM) refuses RGBA_8888 framebuffers and the screen stays black.

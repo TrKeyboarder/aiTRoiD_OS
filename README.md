@@ -129,7 +129,7 @@ device/pc/pc_x86_64/secureboot/fetch_shim.sh          # -> out/secureboot/shim
 # libclc22-spirv spirv-llvm-translator22-devel on Fedora 45)
 meson setup ... external/mesa3d  # see "Mesa host tools" below
 device/pc/pc_x86_64/kernel/stage_firmware.sh          # /lib/firmware -> vendor/pc/firmware
-device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl too)
+device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl and the FaceTime HD driver too)
 source build/envsetup.sh && lunch lineage_pc_x86_64-cp2a-userdebug && m systemimage
 python3 device/pc/pc_x86_64/iso/build_iso.py out/lineage-pc.iso   # signs GRUB and the kernel with your key
 ```
@@ -247,7 +247,7 @@ keeps the previous system behind the GRUB entry "previous system". The format is
     initrd.img        pc-init
     system.img        or system/ (the image's files extracted)
     system.old.img    previous system after an update (or system.old/)
-    data.img          or userdata/ (created on first boot)
+    data.img          or userdata/ (created on first boot); new data.img is encrypted (see Data encryption)
     install-<id>.id   written by the installer; GRUB and pc-init find the folder by it
     addons/           add-on images laid over the system (see Google services)
     patches/          patch images for one build, written by System updates
@@ -279,6 +279,45 @@ holds the ISO: Ventoy's exFAT, or the stick Rufus made in ISO mode (FAT32 holds 
 boots mount it again without asking. `pc-init` writes a small empty ext4 from the initrd (`build_iso.py`
 keeps only its non-zero blocks), grows the file and then the file system online. A stick written as a disk
 image (iso9660, DD mode) has no writable partition: that boot keeps the data in RAM and says so.
+
+## Data encryption
+
+New data is encrypted with Android's file-based encryption (FBE): each person's files, and their names, are
+encrypted with a key that only exists in the clear while that person is signed in with their PIN, pattern or
+password, as on a phone. Settings > Security shows "Encrypted".
+
+- **Which data**: `data.img` made by the installer (ext4 with the `encrypt` feature, `-O verity,encrypt`) and the
+  persistent live USB's `userdata.img`. A `userdata/` folder is encrypted only when the file system it sits on has
+  the ext4 `encrypt` feature (or f2fs's); tmpfs (the live ISO without persistence), NTFS, exFAT and btrfs cannot hold
+  encrypted files and stay as they are.
+- **Existing installs stay unencrypted.** FBE cannot be turned on over files that exist: vold sets an encryption
+  policy on `/data/data`, `/data/misc` and the other directories, and the kernel refuses a policy on a directory that
+  is not empty, which would reboot the PC at every start. `rootdir/pc-crypto.sh` (init.pc.rc, `on fs`) therefore
+  decides from what `/data` holds: encrypted before (`/data/unencrypted` exists) stays on, new (no `/data/misc` yet)
+  and the file system supports it: on, used without encryption: off. Its answer becomes `ro.crypto.state` and
+  `ro.crypto.type`. To encrypt an existing install, back up and install again without keeping the data; an in-place
+  "Encrypt" button needs a data reset by pc-init and a screen in System updates, which are not done.
+- **How**: `rootdir/fstab.pc` has a `/data` line with `fileencryption=aes-256-xts:aes-256-cts:v2` that vold reads
+  (nothing mounts from it; pc-init mounts `/data`). The kernel already has `FS_ENCRYPTION`, inline crypto and the
+  AES-NI/XTS code. There is no metadata encryption (it needs `dm-default-key`, which only Android's common kernels
+  have): file contents and names are encrypted, sizes, timestamps and the directory layout are not. `/metadata` (the
+  install folder's `metadata/`, with the boot logs), the system image and the boot files are not encrypted either.
+  A CPU without AES instructions runs AES in software (slow); Adiantum is not selected.
+- **What the protection is worth without a TEE.** Android ties each person's key to their credential through
+  the synthetic password: the credential is stretched with scrypt and combined with a KeyMint key and a Gatekeeper
+  handle. A phone has the keys and the guess counter in a secure processor; a PC here has none. KeyMint is AOSP's
+  software implementation (`android.hardware.security.keymint-service`, "Insecure KeyMint HAL"), whose root key is
+  a constant (all zeros), and Gatekeeper and its failure counter are software on the same disk. Someone who holds
+  the disk can therefore guess credentials offline at the speed of scrypt, with no limit on attempts. A long
+  password or passphrase protects the files; a 4 to 6 digit PIN or a pattern does not. A person without any
+  credential, and the system user's device-encrypted storage (the login screen, apps' device-protected data), have
+  keys that open without a secret: they are not protected against a stolen disk. The machine must also be off or
+  signed out when it is taken: a signed-in person's key is in memory.
+- **TPM**: the kernel has the TPM 2.0 driver and trusted keys. The right fix is to seal KeyMint's root key (and a
+  Weaver-like slot with the TPM's lockout counter) in the TPM, bound to the Secure Boot state, as BitLocker and
+  systemd-cryptenroll do; that makes the disk useless without this motherboard and rate-limits PIN guesses. Not
+  done: it needs a TPM client in the Rust KeyMint TA and hardware to test on. MacBooks have no TPM (T2 Macs have a
+  Secure Enclave Linux cannot use).
 
 ## Linux terminal
 
@@ -635,6 +674,26 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   needs; CameraX builds 720p and 1080p from it on a webcam that has those sizes. The webcam HAL also lists
   each frame rate as a fixed range (`patches/hardware/interfaces/0004`): CameraX apps such as Aperture only
   offer video at a fixed rate, and crashed in video mode without one (#72).
+- **FaceTime HD camera (MacBooks)**: the Broadcom 1570 PCIe camera (`14e4:1570`) of 2012 to 2017 MacBooks has no USB
+  or UVC side, so it needs [patjak's `facetimehd`](https://github.com/patjak/facetimehd) (GPL-2.0), built out of tree
+  by `kernel/build_facetimehd.sh` (the commit is pinned in the script; it compiles unchanged against 7.2) and
+  kept out of ueventd (`kernel/modules.blocklist`). The camera's own processor runs Apple's firmware, which
+  Apple's license does not let anyone redistribute, so it is not in the image: **Diagnostics > Camera** has a
+  **Download firmware** button for the Mac's owner. It sets `vendor.pc.facetimehd.install`, init starts
+  `pc-facetimehd-fw` (`rootdir/pc-facetimehd-firmware.sh`), which fetches only the pieces it needs from Apple's
+  macOS Sierra 10.12.6 update with HTTP range requests (about 18 MB: `AppleCameraInterface` for `firmware.bin`
+  5.60.0, which every FaceTime HD Mac supports including the 12-inch MacBook, and `AppleCameraAssistant` for the
+  eleven sensor calibration files `NNNN_01XX.dat`), checks each against the SHA-256 sums pinned from
+  [facetimehd-firmware](https://github.com/patjak/facetimehd-firmware) and keeps them in
+  `/metadata/pc-firmware/facetimehd` of the install folder (so updates keep them). `pc-facetimehd.sh` (post-fs, and
+  again after the download) binds that folder over the empty `/vendor/firmware/facetimehd`, where the kernel looks,
+  loads the module and binds the camera; the driver picks the calibration file by sensor (the files are optional,
+  the camera works without them but with less accurate colors). The driver exposes one `/dev/video` node that
+  streams YUYV at the sensor's size (1280x720, or 848x588 on the 12-inch MacBook) and no MJPEG, which the external
+  camera HAL did not list: `patches/hardware/interfaces/0011` adds YUYV (converted with `libyuv::YUY2ToI420`; a
+  webcam with both keeps MJPEG) and reports a camera on the PCI bus as the front camera, like a built-in USB
+  webcam. Not checked on a MacBook yet (see Tested devices). `pc-facetimehd-firmware.sh` needs `curl` (added to the
+  image), `xzcat`, `sha256sum` and `gzip` from toybox.
 - **Video**: Codec2 through the AIDL HAL (`media.c2.hal.selection=aidl`) and a seccomp addition for Mesa in
   `media.swcodec`. The video engine of the GPU decodes H.264, HEVC, VP8, VP9 and AV1 and encodes H.264
   (`codec2/`, VA-API, no copies); apps get it first, except AV1
@@ -1094,6 +1153,7 @@ Not started, in rough order:
 | `power/` | `android.hardware.power-service.pc`, the Power HAL (profiles, battery tuning, charge limit) |
 | `modem/` | `pc-modemd` (the WWAN modem's daemon: MBIM data session, GNSS strategies), `android.hardware.gnss-service.pc` (the GNSS HAL) and `PcModem` (the app that gives Android the modem's network) |
 | `kernel/build_wl.sh` | builds Broadcom's `wl` against the kernel and installs it, signed, with the in-tree modules |
+| `kernel/build_facetimehd.sh` | clones patjak's `facetimehd` at a pinned commit, builds it against the kernel and installs it, signed, with the in-tree modules |
 | `audio/`, `wifi/`, `camera/` | HAL configuration; `wifi/pc-radios.sh` turns Wi-Fi back on when a laptop's Wi-Fi key lifts the radio's hardware block (Android does not follow rfkill) |
 | `sepolicy/` | vendor policy, and system_ext policy in `sepolicy/public` and `sepolicy/private` (SELinux is permissive while it is completed) |
 
@@ -1267,6 +1327,7 @@ license (see Credits).
 - [BlissOS](https://blissos.org) ([GitHub](https://github.com/BlissOS)) and the [Android-Generic Project](https://github.com/android-generic): the approach to running Android on PCs that this project follows.
   - `camera/external_camera_config.xml` comes from BlissOS's [device/generic/common](https://github.com/BlissOS/device_generic_common).
   - The [minigbm](https://github.com/mateusseiboth/android_external_minigbm) and [aospext](https://github.com/mateusseiboth/android_glodroid_aospext) forks come from android-generic.
+- [facetimehd](https://github.com/patjak/facetimehd) by Patrik Jakobsson and contributors (GPL-2.0): the FaceTime HD camera driver, built by `kernel/build_facetimehd.sh`; [facetimehd-firmware](https://github.com/patjak/facetimehd-firmware): where the offsets and checksums of Apple's firmware and sensor files in `rootdir/pc-facetimehd-firmware.sh` come from. The firmware is Apple's and is downloaded from Apple, never shipped.
 - [Android-x86](https://www.android-x86.org): the original Android-on-PC work, including installing into a folder and booting through GRUB.
 - [GloDroid](https://github.com/GloDroid): aospext (Mesa built inside the Android build) and minigbm's gbm_mesa backend.
 - The [Android Virtualization Framework](https://source.android.com/docs/core/virtualization) and [crosvm](https://crosvm.dev): the Linux terminal and its VM.

@@ -21,3 +21,12 @@ get_prop(hal_sensors_pc, vendor_pc_sensors_prop)
 # PcModem (the app that gives Android the network) and Settings read it.
 vendor_restricted_prop(vendor_pc_modem_prop)
 get_prop(system_app, vendor_pc_modem_prop)
+
+# The FaceTime HD camera's firmware download (rootdir/pc-facetimehd-firmware.sh): Diagnostics sets install, init's
+# service sets state (downloading, installed or failed) and Diagnostics reads it.
+vendor_restricted_prop(vendor_pc_facetimehd_prop)
+get_prop(system_app, vendor_pc_facetimehd_prop)
+set_prop(system_app, vendor_pc_facetimehd_prop)
+
+# Whether /data is encrypted on this boot, set by pc-crypto.sh; init.pc.rc turns it into ro.crypto.state and ro.crypto.type.
+vendor_internal_prop(vendor_pc_crypto_prop)

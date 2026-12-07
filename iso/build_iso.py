@@ -288,7 +288,8 @@ def persist_template(work):
     with open(img, 'wb') as f:
         f.truncate(PERSIST_FS_BYTES)
     subprocess.run(['mke2fs', '-q', '-F', '-t', 'ext4', '-b', str(PERSIST_BLOCK), '-i', '16384', '-I', '256',
-                    '-L', 'data', '-E', 'lazy_itable_init=1,lazy_journal_init=1', str(img)], check=True)
+                    '-L', 'data', '-O', 'encrypt', '-E', 'lazy_itable_init=1,lazy_journal_init=1', str(img)],
+                   check=True)
     data = img.read_bytes()
     img.unlink()
     zero = bytes(PERSIST_BLOCK)

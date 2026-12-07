@@ -2,7 +2,8 @@
 # Build the PC kernel: Fedora's config + Android's android-base.config + pc.config, with AOSP's clang.
 #   device/pc/pc_x86_64/kernel/build_kernel.sh [config|all]   (run from the top of the Lineage tree)
 # Output: $KERNEL_OUT (out/kernel-pc): arch/x86/boot/bzImage and modules-install/lib/modules/<release>.
-# build_wl.sh adds Broadcom's wl to the modules (extra/wl.ko, signed the same way).
+# build_wl.sh adds Broadcom's wl to the modules (extra/wl.ko, signed the same way), build_facetimehd.sh the
+# MacBooks' FaceTime HD camera driver (extra/facetimehd.ko).
 # Modules are signed with the builder's Secure Boot key: $PC_SECUREBOOT_KEYS/pc-secureboot.pem
 # (secureboot/make_keys.sh); the build stops when it is missing. build_iso.py signs bzImage itself.
 set -euo pipefail
@@ -112,4 +113,7 @@ env PATH="$CLANG:$PATH" "${MAKE[@]}" INSTALL_MOD_PATH="$OUT/modules-install" INS
 # Broadcom's wl, out of tree (BCM4352, BCM4360 and the chips b43 has no firmware for): kernel/build_wl.sh.
 # KERNEL_WL=0 leaves it out (no network for its download, or no external/broadcom-wl).
 [[ ${KERNEL_WL:-1} == 0 ]] || "$HERE/build_wl.sh"
+# The FaceTime HD camera of MacBooks (Broadcom 1570), out of tree: kernel/build_facetimehd.sh clones it at a pinned commit.
+# KERNEL_FACETIMEHD=0 leaves it out (no network for the clone).
+[[ ${KERNEL_FACETIMEHD:-1} == 0 ]] || "$HERE/build_facetimehd.sh"
 echo "kernel: $OUT/arch/x86/boot/bzImage ($("${MAKE[@]}" -s kernelrelease))"

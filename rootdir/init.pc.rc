@@ -25,12 +25,17 @@ on post-fs
     exec_background - root root -- /system/bin/sh /vendor/bin/pc-audio.sh
     # Webcam orientation of the laptops with a portrait-native panel (pc-camera.sh), before the camera HAL.
     exec - root root -- /system/bin/sh /vendor/bin/pc-camera.sh
+    # The FaceTime HD camera of MacBooks, when Apple's firmware is already on this PC (pc-facetimehd.sh).
+    exec_background - root root -- /system/bin/sh /vendor/bin/pc-facetimehd.sh
 
 on fs
     # pc-init (the initrd) mounted the system and /data before Android started; there is nothing left
-    # for fs_mgr to mount and /data is not encrypted.
-    setprop ro.crypto.state unsupported
-    # What mount_all queues on an unencrypted /data: init.rc starts class main and late_start on it.
+    # for fs_mgr to mount. pc-crypto.sh says whether /data is encrypted (new data is, data from before
+    # file-based encryption stays as it is) and vold's fscrypt setup follows ro.crypto.type=file.
+    exec - root root -- /system/bin/sh /vendor/bin/pc-crypto.sh
+    setprop ro.crypto.state ${vendor.pc.crypto.state:-unsupported}
+    setprop ro.crypto.type ${vendor.pc.crypto.type:-none}
+    # What mount_all queues on /data, encrypted or not: init.rc starts class main and late_start on it.
     trigger nonencrypted
 
 # Linux terminal (AVF): non-protected VMs on KVM, when VT-x/AMD-V is enabled (pc-hypervisor.sh). An
@@ -56,6 +61,18 @@ on property:sys.boot_completed=1 && property:vendor.pc.guest=true
 service pc-hypervisor /vendor/bin/pc-hypervisor.sh
     user system
     group system
+    oneshot
+    disabled
+
+# The FaceTime HD camera's firmware, downloaded from Apple on the person's request (Diagnostics' camera page sets
+# vendor.pc.facetimehd.install): Apple's files are not ours to ship (rootdir/pc-facetimehd-firmware.sh).
+on property:vendor.pc.facetimehd.install=1
+    setprop vendor.pc.facetimehd.install 0
+    start pc-facetimehd-fw
+
+service pc-facetimehd-fw /system/bin/sh /vendor/bin/pc-facetimehd-firmware.sh
+    user root
+    group root inet
     oneshot
     disabled
 

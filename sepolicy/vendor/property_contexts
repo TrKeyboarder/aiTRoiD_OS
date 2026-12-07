@@ -50,3 +50,11 @@ vendor.pc.modem.gw6 u:object_r:vendor_pc_modem_prop:s0 exact string
 vendor.pc.modem.dns4 u:object_r:vendor_pc_modem_prop:s0 exact string
 vendor.pc.modem.dns6 u:object_r:vendor_pc_modem_prop:s0 exact string
 vendor.pc.modem.mtu u:object_r:vendor_pc_modem_prop:s0 exact int
+
+# The FaceTime HD camera's firmware (rootdir/pc-facetimehd-firmware.sh): install=1 starts the download, state tells how it is going.
+vendor.pc.facetimehd.install u:object_r:vendor_pc_facetimehd_prop:s0 exact bool
+vendor.pc.facetimehd.state u:object_r:vendor_pc_facetimehd_prop:s0 exact string
+
+# Set by pc-crypto.sh (rootdir/): whether /data is encrypted on this boot (encrypted or unsupported; file or none).
+vendor.pc.crypto.state u:object_r:vendor_pc_crypto_prop:s0 exact string
+vendor.pc.crypto.type u:object_r:vendor_pc_crypto_prop:s0 exact string
