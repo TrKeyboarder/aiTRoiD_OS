@@ -58,6 +58,8 @@ BOARD_VENDOR_SEPOLICY_DIRS += device/pc/pc_x86_64/codec2/service/sepolicy
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcInstaller/installd/sepolicy/private
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcTerminal/containerd/sepolicy/private
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcDisks/daemon/sepolicy/private
+# Files: the network shares service (pc-sharesd).
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcFiles/daemon/sepolicy/private
 # Ad blocking and root access: their domains and file contexts.
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcAdBlock/daemon/sepolicy/private
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcRoot/daemon/sepolicy/private

@@ -60,6 +60,12 @@ report maps are joined into one descriptor with unique Report IDs, as found in
 brydge-fix project by TrafalgarDWolfwood, which has no license, so only its findings were used, no code). It ships
 in the Bluetooth module, so it needs a full update, not a test patch.
 
+Forks for the Files network shares: [jsch](https://github.com/mwiede/jsch) (SFTP, tag `jsch-2.28.9`) and
+[commons-net](https://github.com/apache/commons-net) (FTP and FTPS, tag `rel/commons-net-3.9.0`), each with an
+`Android.bp` on branch `lineage-pc` (`external/jsch`, `external/apache-commons-net`). The kernel builds CIFS and NFS in
+(`kernel/config.d/netshares.config`) so the share mounts never wait for a module, and `BoardConfig.mk` adds the
+SELinux files of `pc-sharesd` (`packages/apps/PcFiles/daemon/sepolicy/private`).
+
 Forks: [minigbm](https://github.com/mateusseiboth/android_external_minigbm) keeps GloDroid's sources
 (from android-generic) with Android 17's build files plus AIDL/stable-C `gbm_mesa` variants;
 [aospext](https://github.com/mateusseiboth/android_glodroid_aospext) builds radeonsi without LLVM and
@@ -75,7 +81,7 @@ two that live outside the Android tree).
 | Project | What it is |
 | --- | --- |
 | [PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller) | Installs the system from the live USB stick, and once installed it is **System updates**: updates and patches, from a file or online. |
-| [PcFiles](https://github.com/mateusseiboth/android_packages_apps_PcFiles) | **Files**, the file manager (it replaces the stock Files app; partitions mounted by Disks show there too). |
+| [PcFiles](https://github.com/mateusseiboth/android_packages_apps_PcFiles) | **Files**, the file manager (it replaces the stock Files app; partitions mounted by Disks show there too). Network shares (Windows/SMB, NFS, SFTP, FTP, WebDAV) are mounted as folders under `~/mnt` for every app and the Terminal, by its root service `pc-sharesd` (SMB and NFS in the kernel, the rest served by Files over FUSE). |
 | [PcTerminal](https://github.com/mateusseiboth/android_packages_apps_PcTerminal) | **Terminal** and Linux containers (Debian, Ubuntu, Fedora, Arch...), with its root service pc-containerd; also an Android shell (`adb shell`-like, root with Rooted debugging on), Android's external drives under `/media` in the containers, and a USB devices and drives page that shares a whole USB device with a container or gives it a USB drive as a whole disk. |
 | [PcWayland](https://github.com/mateusseiboth/android_packages_apps_PcWayland) | Runs Linux apps as windows of their own (Wayland and X11 with GPU acceleration, sound). |
 | [PcPrint](https://github.com/mateusseiboth/android_packages_apps_PcPrint) | **Printers and scanners**: prints to network and USB printers without drivers, scans with eSCL scanners. |

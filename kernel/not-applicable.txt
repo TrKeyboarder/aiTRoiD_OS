@@ -14,3 +14,5 @@ CONFIG_SCHED_DEBUG
 CONFIG_FW_CACHE
 # Turned on for the Linux containers (pc.config): Steam, Wine/Proton and X11's MIT-SHM need System V IPC.
 CONFIG_SYSVIPC
+# Turned on for network shares (config.d/netshares.config): Files mounts NFS shares for the person.
+CONFIG_NFS_FS

@@ -47,6 +47,10 @@
   <project path="packages/apps/PcNetwork" name="android_packages_apps_PcNetwork" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcClipboard" name="android_packages_apps_PcClipboard" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcLogin" name="android_packages_apps_PcLogin" remote="pc" revision="lineage-24.0" />
+  <!-- Files: network shares. Forks of mwiede/jsch (SFTP, tag jsch-2.28.9) and apache/commons-net (FTP and FTPS,
+       tag rel/commons-net-3.9.0), each with an Android.bp on branch lineage-pc. -->
+  <project path="external/jsch" name="jsch" remote="pc" revision="lineage-pc" />
+  <project path="external/apache-commons-net" name="commons-net" remote="pc" revision="lineage-pc" />
   <!-- Linux containers: the Terminal app and pc-containerd. -->
   <project path="packages/apps/PcTerminal" name="android_packages_apps_PcTerminal" remote="pc" revision="lineage-24.0" />
   <!-- Surface devices (forks of linux-surface/linux-surface and linux-surface/iptsd): the kernel takes
