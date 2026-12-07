@@ -1080,6 +1080,12 @@ With two or more keyboard languages on, the status bar shows the one in use (EN,
 chips; Ctrl+Space and Ctrl+Shift+Space change it, and so does a click, which lists the languages with the current one
 marked. In the Single bar it sits on the taskbar and the list opens above it.
 
+A window whose app hides the system bars (a video's fullscreen button, a game) fills the screen over the bars. For
+an app that asks for it right at launch (GameActivity or winit games), the request is reported to the desktop only
+after the task's first window has drawn (`Task.fillTaskInfo`, `Task.onFirstWindowDrawn`), so the window is never
+resized before its surface exists. Apps that exited in that gap now start
+([#191](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/191)).
+
 ## Single bar
 
 Settings > System > Single bar (`Settings.Secure` `pc_single_bar`, 0 when unset) puts the PC's two bars
