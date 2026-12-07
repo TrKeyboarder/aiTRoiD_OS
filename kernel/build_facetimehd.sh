@@ -3,8 +3,8 @@
 # with the in-tree modules.
 #   device/pc/pc_x86_64/kernel/build_facetimehd.sh   (run from the top of the Lineage tree, after build_kernel.sh built
 #                                                     the kernel: it needs $KERNEL_OUT's .config and Module.symvers)
-# The driver is patjak/facetimehd (GPL-2.0, Patrik Jakobsson and contributors). It is cloned here at the commit pinned
-# below and never stored in a git repository of ours; kernel/facetimehd-patches/*.patch (none today) would apply on top.
+# The driver is patjak/facetimehd (GPL-2.0, Patrik Jakobsson and contributors), cloned from our fork
+# mateusseiboth/facetimehd at the commit pinned below; changes of ours go in that fork, with credit to upstream.
 # It builds unchanged against 7.2.15 (checked with the PC kernel's flags). The driver asks for facetimehd/firmware.bin
 # and the sensors' facetimehd/NNNN_01XX.dat files: Apple's, extracted at runtime (rootdir/pc-facetimehd-firmware.sh).
 # Output: $KERNEL_OUT/modules-install/lib/modules/<release>/extra/facetimehd.ko, signed like the other modules.
@@ -15,7 +15,7 @@ SRC=${KERNEL_SRC:-$TOP/kernel/pc}
 OUT=${KERNEL_OUT:-$TOP/out/kernel-pc}
 CLANG=${KERNEL_CLANG:-$TOP/prebuilts/clang/host/linux-x86/clang-r596125/bin}
 JOBS=${KERNEL_JOBS:-$(nproc)}
-URL=${FACETIMEHD_URL:-https://github.com/patjak/facetimehd.git}
+URL=${FACETIMEHD_URL:-https://github.com/mateusseiboth/facetimehd.git}
 # master of 2026-11-20 (merge of PR 364).
 COMMIT=4159eef064e4170cbd94fd6c633cbd04bf589c4d
 # As in build_kernel.sh: an unset LOCALVERSION makes the release end in "-dirty".

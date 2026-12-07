@@ -675,7 +675,7 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   each frame rate as a fixed range (`patches/hardware/interfaces/0004`): CameraX apps such as Aperture only
   offer video at a fixed rate, and crashed in video mode without one (#72).
 - **FaceTime HD camera (MacBooks)**: the Broadcom 1570 PCIe camera (`14e4:1570`) of 2012 to 2017 MacBooks has no USB
-  or UVC side, so it needs [patjak's `facetimehd`](https://github.com/patjak/facetimehd) (GPL-2.0), built out of tree
+  or UVC side, so it needs [patjak's `facetimehd`](https://github.com/patjak/facetimehd) (GPL-2.0, our fork [mateusseiboth/facetimehd](https://github.com/mateusseiboth/facetimehd)), built out of tree
   by `kernel/build_facetimehd.sh` (the commit is pinned in the script; it compiles unchanged against 7.2) and
   kept out of ueventd (`kernel/modules.blocklist`). The camera's own processor runs Apple's firmware, which
   Apple's license does not let anyone redistribute, so it is not in the image: **Diagnostics > Camera** has a
