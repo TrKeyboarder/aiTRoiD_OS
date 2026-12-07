@@ -61,6 +61,9 @@ class Sensor {
     void run();
     virtual std::vector<Event> readEvents();
     virtual void readEventPayload(EventPayload&) = 0;
+    // The sampling period the sensor now runs at (after clamping); a sensor whose hardware has a
+    // rate of its own follows it here. Called again on every activation.
+    virtual void onSamplingPeriod(int64_t /*samplingPeriodNs*/) {}
     static void startThread(Sensor* sensor);
 
     bool isWakeUpSensor();

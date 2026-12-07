@@ -158,8 +158,8 @@ void fillInfo(SensorInfo& info, int32_t handle, Sensor::SensorType type, const s
 class IioAccelerometer : public Sensor {
   public:
     IioAccelerometer(int32_t handle, ISensorsEventCallback* callback, const std::string& iioName,
-                     std::array<Channel, 3> axes, Matrix mount)
-        : Sensor(callback), mAxes(std::move(axes)), mMount(mount) {
+                     std::array<Channel, 3> axes, Matrix mount, std::string dir = "")
+        : Sensor(callback), mAxes(std::move(axes)), mMount(mount), mDir(std::move(dir)) {
         fillInfo(mSensorInfo, handle, SensorType::ACCELEROMETER, "Accelerometer (" + iioName + ")");
         mSensorInfo.maxRange = 4 * kStandardGravity;
         mSensorInfo.resolution = static_cast<float>(mAxes[0].scale);
@@ -191,9 +191,25 @@ class IioAccelerometer : public Sensor {
         });
     }
 
+    // A HID sensor hub streams reports at the rate it was given when the sensor powered on (about
+    // 120 a second on a Surface Pro 7), whatever the framework asks, and every report is an
+    // interrupt that keeps the package out of its deep states (#190). The driver's own
+    // sampling_frequency (Hz) follows the period the listeners asked for instead. A driver without
+    // that file (not a HID hub) is left alone.
+    void onSamplingPeriod(int64_t samplingPeriodNs) override {
+        if (mDir.empty() || samplingPeriodNs <= 0) return;
+        const long hertz = std::max(1L, std::lround(1e9 / static_cast<double>(samplingPeriodNs)));
+        for (const char* name : {"/in_accel_sampling_frequency", "/sampling_frequency"}) {
+            if (access((mDir + name).c_str(), W_OK) != 0) continue;
+            ::android::base::WriteStringToFile(std::to_string(hertz), mDir + name);
+            return;
+        }
+    }
+
   private:
     std::array<Channel, 3> mAxes;
     Matrix mMount;
+    std::string mDir;
     std::array<float, 3> mLast = {0, 0, 0};
 };
 
@@ -375,7 +391,7 @@ std::shared_ptr<Sensor> makeAccelerometer(const std::string& dir, const std::str
     if (!x || !y || !z) return nullptr;
     return std::make_shared<IioAccelerometer>(nextHandle(), callback, name,
                                               std::array<Channel, 3>{*x, *y, *z},
-                                              readMountMatrix(dir, "accel"));
+                                              readMountMatrix(dir, "accel"), dir);
 }
 
 std::shared_ptr<Sensor> makeLight(const std::string& dir, const std::string& name,

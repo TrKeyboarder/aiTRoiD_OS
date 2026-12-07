@@ -106,6 +106,7 @@ class Controller {
     std::optional<Profile> appliedProfile_;
     std::optional<bool> appliedOnBattery_;
     std::optional<bool> onBattery_;
+    bool unboundPciApplied_ = false;
     std::string appliedChargeLimit_;
     std::string appliedTurbo_;
     std::optional<CStates> appliedCStates_;

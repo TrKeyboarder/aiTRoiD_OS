@@ -63,6 +63,7 @@ void Sensor::batch(int64_t samplingPeriodNs) {
 
     if (mSamplingPeriodNs != samplingPeriodNs) {
         mSamplingPeriodNs = samplingPeriodNs;
+        onSamplingPeriod(samplingPeriodNs);
         // Wake up the 'run' thread to check if a new event should be generated now
         mWaitCV.notify_all();
     }
@@ -72,6 +73,7 @@ void Sensor::activate(bool enable) {
     if (mIsEnabled != enable) {
         std::unique_lock<std::mutex> lock(mRunMutex);
         mIsEnabled = enable;
+        if (enable) onSamplingPeriod(mSamplingPeriodNs);
         mWaitCV.notify_all();
     }
 }

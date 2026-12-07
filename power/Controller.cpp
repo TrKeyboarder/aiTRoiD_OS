@@ -117,10 +117,17 @@ void Controller::updateDeviceTuning(bool force) {
     const bool onBattery = isOnBattery();
     // New devices on battery get the battery values too; on AC they keep the kernel's.
     const bool newDevicesOnBattery = force && onBattery;
-    if (onBattery_ == onBattery && !newDevicesOnBattery) return;
-    tuning_.apply(onBattery);
-    onBattery_ = onBattery;
-    setIfChanged(kBatteryTunedProp, onBattery ? "1" : "0");
+    const bool apply = onBattery_ != onBattery || newDevicesOnBattery;
+    if (apply) {
+        tuning_.apply(onBattery);
+        onBattery_ = onBattery;
+        setIfChanged(kBatteryTunedProp, onBattery ? "1" : "0");
+    }
+    // After the AC side, which gives every PCI device its old value back.
+    if (apply || force || !unboundPciApplied_) {
+        DeviceTuning::suspendUnboundPci();
+        unboundPciApplied_ = true;
+    }
 }
 
 void Controller::updateChargeLimit() {
