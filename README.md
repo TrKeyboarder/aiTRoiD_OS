@@ -722,6 +722,30 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   webcam with both keeps MJPEG) and reports a camera on the PCI bus as the front camera, like a built-in USB
   webcam. Not checked on a MacBook yet (see Tested devices). `pc-facetimehd-firmware.sh` needs `curl` (added to the
   image), `xzcat`, `sha256sum` and `gzip` from toybox.
+- **Discrete GPU off when idle** (#189, `rootdir/pc-gpu-power.sh`, post-fs, before the composer opens the cards):
+  - *MacBook with gmux* (apple-gmux, built in: `kernel/config.d/gmux.config`): the firmware leaves the panel mux on the
+    discrete Radeon when the system is not macOS, so i915 could not read the eDP link ("failed to retrieve link
+    info, disabling eDP"), the Radeon drove the screen at 50 to 60 C at idle, and amdgpu said "Runtime PM not
+    available" (no ACPI power resource: only gmux can cut the power). Kernel patch `0024` switches the mux and the
+    default VGA device to the Intel GPU in gmux's probe, before i915 and amdgpu load (as a module gmux loaded in a
+    race with i915). The script then waits for both GPUs and the internal panel on the Intel one, and writes `OFF`
+    to vga_switcheroo. No panel on the Intel GPU: it writes `DIS` (the Radeon takes the panel back) and the
+    system starts as before. Default on the MacBookPro11,5 only; `apple_gmux.igd=1` asks for it on another gmux
+    MacBook, `apple_gmux.igd=0` never. `vendor.pc.dgpu` says `off` or `back`; `pc.dgpu=on` on the kernel command
+    line (GRUB entry "LineageOS (MacBook: discrete GPU)", with `apple_gmux.igd=0`) leaves everything as the
+    firmware has it. **With the Radeon off, the ports wired to it (HDMI, Thunderbolt/DisplayPort) show nothing**:
+    use that entry, or `echo ON > /sys/kernel/debug/vgaswitcheroo/switch`, then `echo DIS > ...`, as root in the
+    Terminal, for an external screen. Check: `cat /sys/kernel/debug/vgaswitcheroo/switch` shows
+    `IGD:+:Pwr` and `DIS: :Off` (`DIS-Audio` `Off` or `DynOff`); `/sys/class/hwmon/*/name` `amdgpu` is gone or
+    reads cooler; `dmesg | grep -i gmux` has "switching the panel to the integrated GPU".
+  - *Any other AMD discrete GPU* that drives no screen and is not the boot GPU gets `power/control` `auto` (GPU,
+    its audio function and the bridge above), so amdgpu or radeon runtime-suspends it while nothing uses it
+    (D3cold where the board has `_PR3`). `/sys/bus/pci/devices/<addr>/power/runtime_status` shows `suspended`.
+    A GPU that drives a connected output is left alone. NVIDIA keeps its own handling in `pc-drivers.sh`.
+  - If the Radeon stays on as the display GPU, idle heat comes from its clocks: amdgpu's SI power management
+    (`cat /sys/class/drm/card*/device/pp_dpm_sclk pp_dpm_mclk power_dpm_force_performance_level`) most likely keeps the memory
+    clock high on a panel as large as 2880x1800 (switching it needs enough blanking time; not measured here, the
+    readings are for the reporter), a kernel matter, and switching the panel to the Intel GPU is the fix.
 - **Video**: Codec2 through the AIDL HAL (`media.c2.hal.selection=aidl`) and a seccomp addition for Mesa in
   `media.swcodec`. The video engine of the GPU decodes H.264, HEVC, VP8, VP9 and AV1 and encodes H.264
   (`codec2/`, VA-API, no copies); apps get it first, except AV1
@@ -1181,7 +1205,7 @@ Not started, in rough order:
 | `secureboot/` | `make_keys.sh` (your key pair), `fetch_shim.sh` (Fedora's shim), `secureboot.py` (key and shim lookup, SBAT, layout), `sb_boot_test.py` (QEMU check) |
 | `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver (Intel: anv Gen9+, hasvk Gen7/8, none Gen6-) |
 | `gbm_mesa_wrapper/` | builds minigbm's wrapper around Mesa's GBM |
-| `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
+| `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-gpu-power`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
 | `terminal/` | KVM detection (`pc-hypervisor.sh`) and default permissions for the AVF terminal |
 | `sensors/`, `lights/` | the sensors HAL (IIO accelerometer, gyroscope, magnetometer, rotation vector and light sensor) and the backlight HAL |
 | `codec2/` | hardware video: `bridge/` (cros-codecs' VA-API decoders behind a C interface), `encoder/` (H.264 on libva) and `service/`, the Codec2 HAL on top of both. `pc_vadec_try` and `pc_vaenc_try` try a driver without it |

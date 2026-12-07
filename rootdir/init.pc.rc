@@ -19,6 +19,9 @@ on early-init
 on post-fs
     # Modules no uevent asks for and unblocked radios before the framework starts (pc-drivers.sh).
     exec - root root -- /system/bin/sh /vendor/bin/pc-drivers.sh
+    # The discrete GPU of a hybrid laptop off or suspended when it drives nothing, before the composer opens the cards
+    # (pc-gpu-power.sh; a MacBook with gmux waits for its GPUs for up to 20 s).
+    exec - root root -- /system/bin/sh /vendor/bin/pc-gpu-power.sh
     # Drivers that take seconds to probe, kept out of ueventd (pc-slow-modules.sh).
     exec_background - root root -- /system/bin/sh /vendor/bin/pc-slow-modules.sh
     # The analog sound card as card 0 and its levels up, once the codecs answer (pc-audio.sh).

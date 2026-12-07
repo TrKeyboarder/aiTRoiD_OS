@@ -1,0 +1,103 @@
+From: LineageOS for PCs (issue #189)
+Subject: [PATCH] platform/x86: apple-gmux: switch the panel to the integrated GPU at boot
+
+On the MacBook Pro 11,5 the firmware leaves the panel mux on the discrete Radeon
+when the system is not macOS. i915 then fails to read the eDP link ("failed to
+retrieve link info, disabling eDP"), the Radeon drives the screen and stays on
+(50 to 60 C at idle). Switch the mux to the integrated GPU in gmux's probe, before any
+GPU driver binds, and make that GPU the default VGA device so vga_switcheroo,
+the framebuffer takeover and boot_vga agree. The discrete GPU can then be
+switched off through vga_switcheroo.
+
+Only on boards known to work (MacBookPro11,5); apple_gmux.igd=1 asks for it on
+any gmux, apple_gmux.igd=0 never. Needs apple-gmux built in (config.d/gmux.config):
+as a module it loaded in a race with i915.
+---
+--- a/drivers/platform/x86/apple-gmux.c
++++ b/drivers/platform/x86/apple-gmux.c
+@@ -22,6 +22,8 @@
+ #include <linux/pci.h>
+ #include <linux/vga_switcheroo.h>
+ #include <linux/debugfs.h>
++#include <linux/dmi.h>
++#include <linux/vgaarb.h>
+ #include <acpi/video.h>
+ #include <asm/io.h>
+ 
+@@ -500,6 +502,68 @@
+ }
+ 
+ /**
++ * DOC: Panel on the integrated GPU
++ *
++ * The firmware points the panel mux at the discrete GPU when the system is not
++ * macOS (gpu-power-prefs). The integrated GPU then cannot read the panel's link
++ * (i915: "failed to retrieve link info, disabling eDP"), so the discrete GPU
++ * drives the screen and can never be powered off. With the panel switched to the
++ * integrated GPU before any GPU driver binds, i915 drives it and the discrete
++ * GPU is free to be switched off through vga_switcheroo. The default VGA device
++ * moves with it, so vga_switcheroo and the framebuffer takeover see the integrated
++ * GPU as the active one.
++ *
++ * Must run before i915 and amdgpu probe: apple-gmux is built in for this.
++ * apple_gmux.igd=1 asks for it on any gmux, apple_gmux.igd=0 leaves the firmware's
++ * choice (the GPU a boot entry or userspace then switches to is untouched).
++ */
++static int igd_pref = -1;
++module_param_named(igd, igd_pref, int, 0444);
++MODULE_PARM_DESC(igd, "Switch the panel to the integrated GPU at boot: 1 yes, 0 keep the firmware's, -1 only on boards known to work (default)");
++
++static const struct dmi_system_id gmux_igd_boards[] = {
++	{
++		.ident = "MacBookPro11,5",
++		.matches = {
++			DMI_MATCH(DMI_SYS_VENDOR, "Apple Inc."),
++			DMI_MATCH(DMI_PRODUCT_NAME, "MacBookPro11,5"),
++		},
++	},
++	{ }
++};
++
++static struct pci_dev *gmux_find_igd(void)
++{
++	struct pci_dev *pdev = NULL;
++
++	while ((pdev = pci_get_class(PCI_CLASS_DISPLAY_VGA << 8, pdev)))
++		if (pdev->vendor == PCI_VENDOR_ID_INTEL)
++			return pdev;
++
++	return NULL;
++}
++
++static void gmux_prefer_igd(struct apple_gmux_data *gmux_data)
++{
++	struct pci_dev *igd;
++
++	if (igd_pref == 0 || (igd_pref < 0 && !dmi_check_system(gmux_igd_boards)))
++		return;
++
++	if (gmux_data->switch_state_display == VGA_SWITCHEROO_IGD)
++		return;
++
++	igd = gmux_find_igd();
++	if (!igd)
++		return;
++
++	pr_info("switching the panel to the integrated GPU\n");
++	gmux_switchto(VGA_SWITCHEROO_IGD);
++	vga_set_default_device(igd);
++	pci_dev_put(igd);
++}
++
++/**
+  * DOC: Power control
+  *
+  * gmux is able to cut power to the discrete GPU. It automatically takes care
+@@ -944,6 +1008,7 @@
+ 	init_completion(&gmux_data->powerchange_done);
+ 	gmux_enable_interrupts(gmux_data);
+ 	gmux_read_switch_state(gmux_data);
++	gmux_prefer_igd(gmux_data);
+ 
+ 	/*
+ 	 * Retina MacBook Pros cannot switch the panel's AUX separately
