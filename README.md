@@ -247,7 +247,7 @@ keeps the previous system behind the GRUB entry "previous system". The format is
     initrd.img        pc-init
     system.img        or system/ (the image's files extracted)
     system.old.img    previous system after an update (or system.old/)
-    data.img          or userdata/ (created on first boot); new data.img is encrypted (see Data encryption)
+    data.img          or userdata/ (created on first boot); encrypted only if asked at install (see Data encryption)
     install-<id>.id   written by the installer; GRUB and pc-init find the folder by it
     addons/           add-on images laid over the system (see Google services)
     patches/          patch images for one build, written by System updates
@@ -282,21 +282,34 @@ image (iso9660, DD mode) has no writable partition: that boot keeps the data in 
 
 ## Data encryption
 
-New data is encrypted with Android's file-based encryption (FBE): each person's files, and their names, are
-encrypted with a key that only exists in the clear while that person is signed in with their PIN, pattern or
-password, as on a phone. Settings > Security shows "Encrypted".
+Data encryption is **off by default**. A person who wants it turns on **Encrypt data** in the installer when
+installing, and the new data is encrypted with Android's file-based encryption (FBE): each person's files, and their
+names, are encrypted with a key that only exists in the clear while that person is signed in with their PIN, pattern
+or password, as on a phone. Settings > Security shows "Encrypted".
 
-- **Which data**: `data.img` made by the installer (ext4 with the `encrypt` feature, `-O verity,encrypt`) and the
-  persistent live USB's `userdata.img`. A `userdata/` folder is encrypted only when the file system it sits on has
-  the ext4 `encrypt` feature (or f2fs's); tmpfs (the live ISO without persistence), NTFS, exFAT and btrfs cannot hold
-  encrypted files and stay as they are.
-- **Existing installs stay unencrypted.** FBE cannot be turned on over files that exist: vold sets an encryption
+- **The opt-in.** The installer's switch (off unless touched, only for new data) makes `pc-installd` write an empty
+  file, `pc-encrypt`, in the install folder's `metadata/`, which pc-init mounts as `/metadata`.
+  `rootdir/pc-crypto.sh` (init.pc.rc, `on fs`) reads it. An install without the file stays unencrypted, as before.
+- **What decides, by what `/data` holds and the marker:**
+
+  | `/data` | no marker | marker `/metadata/pc-encrypt` |
+  |---|---|---|
+  | new (no `/data/misc` yet) | not encrypted | encrypted, if the file system can hold it |
+  | already encrypted (`/data/unencrypted`) | stays encrypted | stays encrypted |
+  | used without encryption | stays as it is | stays as it is |
+
+- **Which data can be encrypted**: `data.img` made by the installer (ext4 with the `encrypt` feature,
+  `-O verity,encrypt`; the feature alone encrypts nothing) and the persistent live USB's `userdata.img` (also made
+  with the feature, but it has no marker, so it stays unencrypted). A `userdata/` folder is encrypted only when the
+  file system it sits on has the ext4 `encrypt` feature (or f2fs's); tmpfs (the live ISO without persistence), NTFS,
+  exFAT and btrfs cannot hold encrypted files and stay as they are.
+- **Existing data cannot be converted.** FBE cannot be turned on over files that exist: vold sets an encryption
   policy on `/data/data`, `/data/misc` and the other directories, and the kernel refuses a policy on a directory that
-  is not empty, which would reboot the PC at every start. `rootdir/pc-crypto.sh` (init.pc.rc, `on fs`) therefore
-  decides from what `/data` holds: encrypted before (`/data/unencrypted` exists) stays on, new (no `/data/misc` yet)
-  and the file system supports it: on, used without encryption: off. Its answer becomes `ro.crypto.state` and
-  `ro.crypto.type`. To encrypt an existing install, back up and install again without keeping the data; an in-place
-  "Encrypt" button needs a data reset by pc-init and a screen in System updates, which are not done.
+  is not empty, which would reboot the PC at every start. So the choice exists only when the data is new (a new
+  install, or one whose data was removed); adding the marker to an install with data changes nothing. To encrypt an
+  existing install, back up and install again without keeping the data. The marker's answer becomes
+  `ro.crypto.state` and `ro.crypto.type`. An in-place "Encrypt" button needs a data reset by pc-init and a screen in
+  System updates, which are not done.
 - **How**: `rootdir/fstab.pc` has a `/data` line with `fileencryption=aes-256-xts:aes-256-cts:v2` that vold reads
   (nothing mounts from it; pc-init mounts `/data`). The kernel already has `FS_ENCRYPTION`, inline crypto and the
   AES-NI/XTS code. There is no metadata encryption (it needs `dm-default-key`, which only Android's common kernels
