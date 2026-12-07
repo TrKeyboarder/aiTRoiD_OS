@@ -1181,6 +1181,19 @@ The notifications in that panel never fade out as the quick settings expand: in 
 them on a narrow screen, where the quick settings cover them, but on a wide screen (smallest width 600 dp or more)
 both are shown at once and the fade left an empty card (#182, frameworks/base `SharedNotificationContainerViewModel`).
 
+**Pointer style and the Trash icon** (#165). Settings > System > Touchpad & mouse > Mouse > **Pointer style**
+(`Settings.Secure` `pc_pointer_style`, 0 when unset): 0 default (black), 1 default white, 2 with tail (the arrow
+with a tail, as on Googlebook), 3 with tail white. It is the framework's vector pointer set
+(`enable_vector_cursor_a11y_settings`, on in this tree): `InputSettingsObserver` hands the value to
+`PointerIconCache`, which loads the pointers with the white colors (`PointerIconVectorStylePcWhite`: white fill,
+black outline, only while the accessibility fill and stroke colors are the defaults, so the colors the person
+chose there still win) and the arrow of `pointer_arrow_tailed_vector_icon` (`VectorPointerTailed`; the hand, text,
+resize and the other pointers keep their shapes and take the white colors), then asks the input reader to reload
+them: the change is live. Linux apps of the Terminal show the same pointer: PcWayland offers `wp_cursor_shape_v1`
+and shows Android's pointer of the shape the app asks for (GTK 4 and Qt 6 use it); an app that draws its own
+cursor image (GTK 3 and older) still shows that image. The desktop's Trash icon (the Files app's `ic_trash`) is a
+light gray symbolic trash can with no background, like the minimal folder icons.
+
 Settings > System > Status bar (LineageParts) hides the options the desktop bars ignore: clock position, the
 clock's auto hide, quick pulldown, the brightness slider's show and position, and the network traffic position
 (`patches/packages/apps/LineageParts`).
