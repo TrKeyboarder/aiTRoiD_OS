@@ -181,22 +181,73 @@ find_usb_mic() {
     done
 }
 
+# USB audio devices that need a quirk to get their capture PCM, as the kernel's quirk_flags parameter takes
+# them: VID:PID:flag|flag, entries joined by ";" (hex ids, flag names of sound/usb/quirks.c). Add a webcam
+# here and the whole chain below applies to it. 3938:1390 is the Sonix onn. 4K webcam (#141): its
+# descriptors fail the size validation and a mixer control fails, and without both quirks the card ends
+# with a control and no capture PCM. Both are also in the kernel's own table (patch 0019) and in
+# kernel/modules.options; the module parameters skip_validation and ignore_ctl_error are read-only once
+# the module is loaded, and quirk_flags is the one that can still be written.
+USB_AUDIO_QUIRKS="3938:1390:skip_validation|ignore_ctl_error"
+USB_AUDIO_PARAMETERS=/sys/module/snd_usb_audio/parameters
+
+apply_usb_quirks() {
+    [ -w "$USB_AUDIO_PARAMETERS/quirk_flags" ] || return 0
+    echo "$USB_AUDIO_QUIRKS" > "$USB_AUDIO_PARAMETERS/quirk_flags"
+}
+
+# The capture PCM of a card shows up a moment after its driver binds.
+wait_for_capture() {
+    for _ in $(seq 6); do
+        ls -d "$1"/pcm*c >/dev/null 2>&1 && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# First try: bind the interface to its driver again, now with the quirks in place.
+rebind_usb_audio() {
+    driver=$(readlink -f "$1/driver")
+    [ -d "$driver" ] || return 1
+    echo "${1##*/}" > "$driver/unbind"
+    echo "${1##*/}" > "$driver/bind"
+}
+
+# Second try: the USB device is authorized again, which makes the kernel enumerate it from scratch (the
+# webcam's video interface goes away for a moment too).
+authorize_usb_audio() {
+    device=${1%/*}
+    [ -w "$device/authorized" ] || return 1
+    echo 0 > "$device/authorized"
+    sleep 1
+    echo 1 > "$device/authorized"
+}
+
+# Last try: the module is loaded again with the options of the working manual reload, which the loader
+# also reads from /vendor/lib/modules/modules.options. A module in use (a USB headset that plays) stays.
+reload_usb_audio() {
+    /system/bin/modprobe -r -d /vendor/lib/modules snd_usb_audio 2>/dev/null
+    /system/bin/modprobe -d /vendor/lib/modules snd_usb_audio skip_validation=1 ignore_ctl_error=1 \
+        "quirk_flags=$USB_AUDIO_QUIRKS"
+}
+
 # A USB audio card whose probe ended with a control and no capture PCM (the webcam's descriptors failed
-# at the first probe) is bound to its driver again, once: the second probe is what recording worked with
-# by hand (#141). A card with a capture PCM, or one already tried, is left alone.
+# at the first probe) gets one step more of the list above each time this runs (#141), with the quirks
+# written to the driver first, and a card that has a capture PCM is left alone. A step that ends the
+# card's life (the card number may change) is followed by the next look, 2 s later.
 reprobe_usb_audio() {
+    apply_usb_quirks
     for card in /proc/asound/card[0-9]*; do
         [ -f "$card/usbid" ] || continue
         ls -d "$card"/pcm*c >/dev/null 2>&1 && continue
-        case "$reprobed" in *" ${card##*/} "*) continue ;; esac
-        reprobed="$reprobed ${card##*/} "
         interface=$(readlink -f "/sys/class/sound/card${card#/proc/asound/card}/device")
-        driver=$(readlink -f "$interface/driver")
-        [ -d "$driver" ] || continue
-        log "no capture PCM on ${card##*/} ($(cat "$card/usbid")): probing it again"
-        echo "${interface##*/}" > "$driver/unbind"
-        echo "${interface##*/}" > "$driver/bind"
-        sleep 1
+        for step in rebind_usb_audio authorize_usb_audio reload_usb_audio; do
+            case "$reprobed" in *" ${card##*/}/$step "*) continue ;; esac
+            reprobed="$reprobed ${card##*/}/$step "
+            log "no capture PCM on ${card##*/} ($(cat "$card/usbid")): $step (skip_validation=$(cat "$USB_AUDIO_PARAMETERS/skip_validation" 2>/dev/null))"
+            "$step" "$interface" && wait_for_capture "$card"
+            break
+        done
     done
 }
 
@@ -214,7 +265,7 @@ publish_mic() {
 }
 
 # A USB microphone is not there yet at the first look (a webcam probes seconds after this script starts,
-# or a second time, see reprobe_usb_audio): look again for two minutes, until a microphone is published.
+# or after the steps of reprobe_usb_audio): look again for two minutes, until a microphone is published.
 # Once published, a PC with its own microphone or a DMIC stays as it is.
 follow_usb_mic() {
     reprobed=
@@ -237,6 +288,7 @@ log_codec() {
 }
 
 widen_vm_buffer
+apply_usb_quirks
 wait_for_dsp_card
 wait_for_cards
 probe_again

@@ -535,8 +535,14 @@ reload that worked passed exactly these two; its `quirk_flags=0x39381390:0x400` 
 The onboard codec of a desktop still shows capture PCMs for its empty jacks, so `pc-audio.sh` looks at the codec's pins:
 with no pin that is a soldered-in Mic (`[Fixed]` or `[Both]` in `Pin Default`) and no DMIC, it offers the first USB card
 (found by its `usbid`, not by its name) that has a capture PCM as `vendor.audio.mic.alsa`. A USB card that probed
-without a capture PCM is bound to its driver once more, and the script looks again every 2 s for two minutes, so a
-webcam that probes late is found. A laptop with an internal microphone keeps it. A USB microphone plugged in after
+without a capture PCM goes through three steps, one every 2 s, each after writing the device's quirks to the driver's
+`quirk_flags` parameter (the `USB_AUDIO_QUIRKS` table at the top of that part of `pc-audio.sh`, `VID:PID:flag|flag`, so
+another webcam is one more entry; `skip_validation` and `ignore_ctl_error` are read-only once the module is loaded, and
+`quirk_flags` is the one that can still be written): its interface is bound to the driver again, then the USB device is
+authorized again (`authorized` 0 then 1), then `snd_usb_audio` is loaded again with `skip_validation=1 ignore_ctl_error=1`
+(a module in use stays). The log line of each step shows the module's `skip_validation` value, and the script looks
+again for two minutes, so a webcam that probes late is found; all of it runs in the background before the script
+settles the card's levels. A laptop with an internal microphone keeps it. A USB microphone plugged in after
 those two minutes is left to Android's USB audio path.
 
 ### Touch screen and pen (iptsd)
