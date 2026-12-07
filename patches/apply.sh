@@ -11,7 +11,9 @@ find . -name '*.patch' -printf '%h\n' | sort -u | while read -r dir; do
 	project=${dir#./}
 	for patch in "$HERE/$project"/*.patch; do
 		subject=$(sed -n 's/^Subject: \(\[PATCH[^]]*\] \)\?//p' "$patch" | head -1)
-		if git -C "$TOP/$project" log --format=%s -200 | grep -qxF -- "$subject"; then
+		# grep without -q reads all of git log: -q would stop early, git log would die of SIGPIPE and pipefail
+		# would turn a patch already applied into one to apply again.
+		if git -C "$TOP/$project" log --format=%s -200 | grep -xF -- "$subject" >/dev/null; then
 			echo "$project: already has \"$subject\""
 			continue
 		fi
