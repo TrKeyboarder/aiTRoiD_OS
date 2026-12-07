@@ -279,7 +279,24 @@ keep_levels() {
     done
 }
 
+# The output amplifiers of card 0's codecs, node=values, for the log.
+amp_outs() {
+    for codec in /proc/asound/card0/codec#*; do
+        [ -f "$codec" ] && awk '/^Node /{node=$2} /Amp-Out vals/{print node "=" $3 "," $4}' "$codec"
+    done | tr '\n' ' '
+}
+
+# Once the boot is over the levels go up once more: a Dell Latitude 7420 (Realtek ALC289) had every
+# amplifier back at the kernel's silence after the boot, and pc-mixer run by hand then fixed it (#161).
+levels_after_boot() {
+    until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
+    sleep 5
+    log "after boot, amplifiers: $(amp_outs)"
+    apply_levels
+}
+
 apply_levels
 keep_levels
+levels_after_boot
 wait
 exit 0
