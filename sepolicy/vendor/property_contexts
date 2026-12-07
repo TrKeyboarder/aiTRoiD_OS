@@ -17,6 +17,8 @@ vendor.pc.power.c1_demotion_original u:object_r:vendor_pc_power_prop:s0 exact st
 vendor.pc.power.turbo u:object_r:vendor_pc_power_prop:s0 exact bool
 vendor.pc.power.cstates u:object_r:vendor_pc_power_prop:s0 exact bool
 vendor.pc.power.fan_curve u:object_r:vendor_pc_power_prop:s0 exact bool
+# What each MacBook fan's minimum speed held before the HAL first raised it ("1299,1299").
+vendor.pc.power.fan_min_original u:object_r:vendor_pc_power_prop:s0 exact string
 vendor.pc.power.pl1 u:object_r:vendor_pc_power_prop:s0 exact string
 vendor.pc.power.pl2 u:object_r:vendor_pc_power_prop:s0 exact string
 vendor.pc.power.pl1_firmware u:object_r:vendor_pc_power_prop:s0 exact int

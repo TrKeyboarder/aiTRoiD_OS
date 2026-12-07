@@ -911,7 +911,7 @@ IdeaPad's `conservation_mode` (about 60%).
 | Turbo | `persist.sys.pc.power.turbo` (`1`, `0`; unset leaves the firmware's) | `intel_pstate/no_turbo`, or `cpufreq/boost` (acpi-cpufreq, amd-pstate) |
 | Idle states | `persist.sys.pc.power.cstates` (`all`, `light`, `shallow`) | `cpuN/cpuidle/stateM/disable` for states whose exit latency is over 200 us (`light`) or 2 us (`shallow`) |
 | Power limits | `persist.sys.pc.power.pl1_ac`, `pl1_battery`, `pl2_ac`, `pl2_battery` (watts; `0` is the firmware's) | ASUS `asus-armoury` `ppt_pl1_spl` and `ppt_pl2_sppt`, else Intel RAPL's package `constraint_0` (long term) and `constraint_1` (short term); the value follows the power source |
-| Fan curve | `persist.sys.pc.power.fan_curve` (`auto`, `quiet`, `cool`) | `asus_custom_fan_curve`'s eight points per fan and `pwmN_enable` (`1` ours, `2` the firmware's), again after every profile change |
+| Fan curve | `persist.sys.pc.power.fan_curve` (`auto`, `quiet`, `cool`) | `asus_custom_fan_curve`'s eight points per fan and `pwmN_enable` (`1` ours, `2` the firmware's), again after every profile change. On a MacBook (`applesmc`, #189) the SMC keeps running the fans and only holds them above `fanN_min`: `cool` raises that floor 30% of the way from the firmware's minimum to `fanN_max` (so the fans already turn at idle), `auto` and `quiet` put the firmware's minimum back. The minimum found before the first write is kept in `vendor.pc.power.fan_min_original`, as with the other saved knobs |
 
 Properties the HAL sets for Settings: `vendor.pc.power.turbo`, `.cstates`, `.fan_curve` (`1` when the
 control exists), `vendor.pc.power.pl1` and `.pl2` (`min,max` in watts), `.pl1_firmware` and
