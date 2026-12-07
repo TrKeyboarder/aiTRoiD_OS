@@ -492,7 +492,14 @@ and a suspend attempt in the middle left the touch screen dead until the next re
 the `iptsd` SELinux domain. Other PCs skip it at once. The ithc driver (Surface Pro 8/9 and later) also makes three input devices of its
 own (`Intel Touch Host Controller`, `... Touchscreen`, `... Stylus`) that duplicate iptsd's: their wakeup sources
 abort every suspend attempt, so `rootdir/excluded-input-devices.xml` keeps InputReader from opening them at all
-(ithc brings them back as new devices after each resume, so inhibiting them never held) (#129). Device presets come from
+(ithc brings them back as new devices after each resume, so inhibiting them never held) (#129). The ipts driver (Surface Pro 4 to 7, Surface
+Book 1 to 3) has the same duplicates, named `IPTS VID:PID` with `Touchscreen` and `Stylus` suffixes: the list holds every
+VID:PID iptsd has a preset for plus the Surface Pro 7's `045E:099F` (#190). The MEI controller also removes its clients
+(ipts among them) in its own suspend callback, and the HID device's removal uevents made a listener's wakeup source
+active, so every s2idle attempt of a Surface Pro 7 aborted 13 ms after `Stopping IPTS`. A kernel patch
+(`kernel/patches-on-surface/0001-*`, applied by `build_kernel.sh` after the linux-surface series, since it changes files
+that series adds) stops IPTS and destroys the HID device from a PM notifier at `PM_SUSPEND_PREPARE`, while processes still run;
+an aborted suspend starts it again at `PM_POST_SUSPEND`, and a real one probes it afresh on resume. Device presets come from
 `/vendor/etc/iptsd/presets`; a `.conf` file dropped in `/data/vendor/iptsd` tunes a device without a new
 build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `iptsd`.
 
@@ -1049,7 +1056,7 @@ Not started, in rough order:
 
 | Path | What |
 |---|---|
-| `kernel/` | kernel config fragments, our kernel patches (`patches/`), `kconfig.py` (merge/check against android-base.config), build and firmware scripts |
+| `kernel/` | kernel config fragments, our kernel patches (`patches/`, and `patches-on-surface/` for files the linux-surface series adds), `kconfig.py` (merge/check against android-base.config), build and firmware scripts |
 | `initrd/` | `pc_init.c`, the initrd's `/init` |
 | `iso/` | `build_iso.py`: live ISO (BIOS and UEFI with Secure Boot); also builds the installed system's GRUB (`grubx64.efi`, and `grub-pc/` for BIOS) |
 | `secureboot/` | `make_keys.sh` (your key pair), `fetch_shim.sh` (Fedora's shim), `secureboot.py` (key and shim lookup, SBAT, layout), `sb_boot_test.py` (QEMU check) |

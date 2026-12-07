@@ -1,0 +1,125 @@
+From: Mateus Seiboth <mateusseiboth@users.noreply.github.com>
+Subject: [PATCH] HID: ipts: stop IPTS before the system suspends
+
+The MEI controller removes its client devices from its suspend callback, so ipts_remove() ran
+inside dpm_suspend() and destroyed the HID device there. The KOBJ_REMOVE uevents of the HID
+device and of the input and hidraw nodes below it made a uevent listener's wakeup source
+active, and every s2idle attempt of a Surface Pro 7 aborted with "active wakeup source: NETLINK"
+13 ms after "Stopping IPTS" (#190).
+
+A PM notifier now stops IPTS and destroys the HID device at PM_SUSPEND_PREPARE, while the
+processes still run and can handle the uevents. ipts_remove() has nothing left to destroy
+during dpm_suspend(). If the suspend does not happen (an aborted attempt), PM_POST_SUSPEND
+starts IPTS again on the MEI client that stayed bound; after a real suspend the MEI bus
+probes a new client on resume, which registers its own notifier.
+
+This applies on top of linux-surface's ipts patch set (kernel/patches-on-surface).
+---
+diff --git a/drivers/hid/ipts/context.h b/drivers/hid/ipts/context.h
+--- a/drivers/hid/ipts/context.h
++++ b/drivers/hid/ipts/context.h
+@@ -13,6 +13,7 @@
+ #include <linux/hid.h>
+ #include <linux/mei_cl_bus.h>
+ #include <linux/mutex.h>
++#include <linux/notifier.h>
+ #include <linux/sched.h>
+ #include <linux/types.h>
+ 
+@@ -47,6 +48,12 @@
+ 	struct ipts_resources resources;
+ 
+ 	struct ipts_thread receiver_loop;
++
++	/*
++	 * IPTS is stopped before the system suspends (see ipts_pm_notify()).
++	 */
++	struct notifier_block pm_notifier;
++	bool suspended;
+ };
+ 
+ #endif /* IPTS_CONTEXT_H */
+diff --git a/drivers/hid/ipts/main.c b/drivers/hid/ipts/main.c
+--- a/drivers/hid/ipts/main.c
++++ b/drivers/hid/ipts/main.c
+@@ -13,8 +13,10 @@
+ #include <linux/mod_devicetable.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
++#include <linux/notifier.h>
+ #include <linux/slab.h>
+ #include <linux/stddef.h>
++#include <linux/suspend.h>
+ #include <linux/types.h>
+ 
+ #include "context.h"
+@@ -39,6 +41,40 @@
+ 	return dma_coerce_mask_and_coherent(&cldev->dev, DMA_BIT_MASK(32));
+ }
+ 
++/*
++ * The MEI controller removes every client device when the system suspends (mei_stop() in its suspend
++ * callback), so ipts_remove() runs inside dpm_suspend(). Destroying the HID device there sends its
++ * KOBJ_REMOVE uevents (and those of the input and hidraw nodes below it) while devices are being
++ * suspended, and the uevent listeners' wakeup source aborts the suspend. The HID device goes away
++ * here instead, before the processes freeze, so the listeners handle the uevents while the system
++ * is still running. When the suspend fails or is aborted the MEI client stays bound and IPTS is
++ * started again; after a real suspend the MEI bus probes a fresh client on resume.
++ */
++static int ipts_pm_notify(struct notifier_block *nb, unsigned long action, void *data)
++{
++	int ret = 0;
++	struct ipts_context *ipts = container_of(nb, struct ipts_context, pm_notifier);
++
++	switch (action) {
++	case PM_SUSPEND_PREPARE:
++		ret = ipts_control_stop(ipts);
++		if (ret)
++			dev_err(ipts->dev, "Failed to stop IPTS for suspend: %d\n", ret);
++		ipts->suspended = true;
++		break;
++	case PM_POST_SUSPEND:
++		if (!ipts->suspended)
++			break;
++		ipts->suspended = false;
++		ret = ipts_control_start(ipts);
++		if (ret)
++			dev_err(ipts->dev, "Failed to restart IPTS after suspend: %d\n", ret);
++		break;
++	}
++
++	return NOTIFY_DONE;
++}
++
+ static int ipts_probe(struct mei_cl_device *cldev, const struct mei_cl_device_id *id)
+ {
+ 	int ret = 0;
+@@ -85,6 +121,11 @@
+ 		return ret;
+ 	}
+ 
++	ipts->pm_notifier.notifier_call = ipts_pm_notify;
++	ret = register_pm_notifier(&ipts->pm_notifier);
++	if (ret)
++		dev_warn(&cldev->dev, "Failed to register the PM notifier: %d\n", ret);
++
+ 	return 0;
+ }
+ 
+@@ -100,9 +141,13 @@
+ 
+ 	ipts = mei_cldev_get_drvdata(cldev);
+ 
+-	ret = ipts_control_stop(ipts);
+-	if (ret)
+-		dev_err(&cldev->dev, "Failed to stop IPTS: %d\n", ret);
++	unregister_pm_notifier(&ipts->pm_notifier);
++
++	if (!ipts->suspended) {
++		ret = ipts_control_stop(ipts);
++		if (ret)
++			dev_err(&cldev->dev, "Failed to stop IPTS: %d\n", ret);
++	}
+ 
+ 	mei_cldev_disable(cldev);
+ }

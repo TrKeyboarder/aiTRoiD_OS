@@ -73,12 +73,22 @@ surface_applied() {
         cmp -s "$1/$file" "$SRC/$file" || return 1
     done < <(cd "$1" && find . -type f)
 }
+# Our fixes to files the Surface series adds (kernel/patches-on-surface/*.patch): they cannot go with
+# kernel/patches (those apply first). They come off before the series is checked, and go back on after it.
+ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
+for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
+    git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
+        git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
+done
 EXPECTED=$OUT/surface-patched
 rm -rf "$EXPECTED"
 mkdir -p "$EXPECTED"
 surface_expected "$EXPECTED"
 surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
 rm -rf "$EXPECTED"
+for patch in "${ON_SURFACE[@]}"; do
+    git -C "$SRC" apply "$patch"
+done
 python3 "$HERE/kconfig.py" signing "$OUT/signing.config" "$SIGNING_KEY"
 # Tuning fragments (kernel/config.d/*.config, in name order), after pc.config: one file per change, so
 # each one can be measured and reverted on its own.
