@@ -1342,6 +1342,13 @@ image like the other Google apps, and leaves our Chromium out.
 `DIR` holds `product/` and `system_ext/` of an Android 17 x86_64 Google image you own. Google's apps
 may not be redistributed: keep that zip to yourself.
 
+**Chrome's native services (#196).** Chrome 150 declares isolated services with `android:nativeService`
+(`NativeOnlySandboxedProcessService0/1`) that Android 17 starts in the native zygote (`zygote_next`, which
+turns `persist.zygote.zygote_next.start_on_boot` on by itself at the first use). On these systems the
+renderers exited at once and the browser closed after about 5 seconds. `ActiveServices` now refuses native
+services, so Chrome binds its regular sandboxed services. `persist.pc.native_services=true` turns them back on.
+If an older build is stuck: `setprop persist.zygote.zygote_next.start_on_boot false` and reboot.
+
 ## Default browser
 
 The default browser is Chromium's **Android Desktop** build (`org.chromium.chrome`, desktop UI with a tab
