@@ -134,7 +134,7 @@ probe_again() {
 # headset's on device 0 that the audio HAL opens by default; Intel AVS makes them a card of their own,
 # named DMIC (#59). Hand the HAL that PCM (vendor.audio.mic.alsa, read each time a stream opens).
 find_mic() {
-    grep -l '^id: DMIC$' /proc/asound/card0/pcm*c/info 2>/dev/null | head -n 1 | grep . && return
+    grep -lE '^id: DMIC( \(\*\))?$' /proc/asound/card0/pcm*c/info 2>/dev/null | head -n 1 | grep . && return
     for card in /proc/asound/card[0-9]*; do
         [ "$(cat "$card/id")" = DMIC ] || continue
         ls -d "$card"/pcm*c 2>/dev/null | head -n 1 | sed 's|$|/info|'
@@ -144,9 +144,10 @@ find_mic() {
 
 # On a SoundWire card (SOF) the headset jack ("Jack Out") and the speakers ("Speaker") are two playback PCMs,
 # and the audio HAL opens device 0, the jack's. Hand the HAL the speakers' PCM (vendor.audio.speaker.alsa,
-# read each time a stream opens). A card whose speakers are on device 0 (HD Audio) keeps the default.
+# read each time a stream opens). A DSP (dynamic) PCM's id carries a " (*)" suffix, "Speaker (*)" in
+# /proc/asound/pcm (#162: matching "Speaker" alone published nothing). A card whose speakers are on device 0 (HD Audio) keeps the default.
 find_speaker() {
-    grep -l '^id: Speaker$' /proc/asound/card0/pcm*p/info 2>/dev/null | head -n 1 | grep .
+    grep -lE '^id: Speaker( \(\*\))?$' /proc/asound/card0/pcm*p/info 2>/dev/null | head -n 1 | grep .
 }
 
 publish_speaker() {

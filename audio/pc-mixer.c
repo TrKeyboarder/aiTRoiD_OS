@@ -12,7 +12,7 @@
  * A SoundWire card (SOF with Realtek RT711 and RT1316, #162) starts with its amplifier's DAC switch off and
  * the headset microphone's capture switches off, and its Speaker and Headphone pins are switches of the
  * card (on Linux the sof-soundwire UCM profile turns them on). Those switches go on; the codecs' levels stay
- * as they come up.
+ * as they come up. The amplifiers' RX Channel Select is set as the profile does.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,6 +84,25 @@ static void set_soundwire(struct mixer *mixer)
 	}
 }
 
+/*
+ * The RT1316 amplifiers pick the channel of the stream they play (the sof-soundwire UCM profile's Speaker device
+ * does it): a single amplifier plays both channels (L,R), a pair plays one channel each (L,L and R,R).
+ */
+static void set_amplifier_channels(struct mixer *mixer)
+{
+	static const char *const SELECTS[] = { "rt1316-1 RX Channel Select", "rt1316-2 RX Channel Select" };
+	static const char *const SINGLE[] = { "L,R" };
+	static const char *const PAIR[] = { "L,L", "R,R" };
+	struct mixer_ctl *ctls[2] = { mixer_get_ctl_by_name(mixer, SELECTS[0]), mixer_get_ctl_by_name(mixer, SELECTS[1]) };
+	const char *const *values = ctls[1] ? PAIR : SINGLE;
+	for (int i = 0; i < 2; i++) {
+		if (!ctls[i] || mixer_ctl_set_enum_by_string(ctls[i], values[i]))
+			continue;
+		printf("%s = %s\n", SELECTS[i], values[i]);
+		touched++;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	char name[64];
@@ -104,6 +123,7 @@ int main(int argc, char **argv)
 	}
 	set_all(mixer, "Dmic0 Capture Switch", 0);
 	set_soundwire(mixer);
+	set_amplifier_channels(mixer);
 	if (!touched)
 		set_by_suffix(mixer);
 	printf("%u controls\n", mixer_get_num_ctls(mixer));

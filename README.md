@@ -515,6 +515,11 @@ speakers ("Speaker") on another PCM, while the audio HAL opens device 0: `pc-aud
 `pc-mixer` also turns on the card's `Speaker Switch`, `Headphone Switch`, the amplifier's `DAC Switch` and the
 headset microphone's capture switches, which start off (on Linux the sof-soundwire UCM profile does it).
 Android has no wired headphone output on this card, so the jack plays nothing while the speaker output is routed.
+The 20261206-2300 logs (#162) showed the speakers still silent with no `vendor.audio.speaker.alsa` set: SOF names its
+PCMs `Speaker (*)` (the suffix of a dynamic PCM) in `/proc/asound/pcm`, and `pc-audio.sh` looked for `Speaker` only, so the
+HAL kept opening the jack's PCM 0 (the DMIC lookup had the same exact match and now accepts the suffix too). `pc-mixer` also
+selects the RT1316 amplifier's `RX Channel Select` as the UCM profile does: `L,R` for a single amplifier (the mono topology),
+`L,L` and `R,R` for a pair.
 
 A desktop has no internal microphone, and a USB webcam's is the only one (#141). The Sonix onn. 4K Webcam (3938:1390)
 registered no capture PCM, so `0019` gives it a quirk (mixer errors ignored, and the new `SKIP_VALIDATION` flag, which
