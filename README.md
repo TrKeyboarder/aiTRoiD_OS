@@ -585,7 +585,8 @@ active, so every s2idle attempt of a Surface Pro 7 aborted 13 ms after `Stopping
 (`kernel/patches-on-surface/0001-*`, applied by `build_kernel.sh` after the linux-surface series, since it changes files
 that series adds) stops IPTS and destroys the HID device from a PM notifier at `PM_SUSPEND_PREPARE`, while processes still run;
 an aborted suspend starts it again at `PM_POST_SUSPEND`, and a real one probes it afresh on resume. Device presets come from
-`/vendor/etc/iptsd/presets`; a `.conf` file dropped in `/data/vendor/iptsd` tunes a device without a new
+`/vendor/etc/iptsd/presets` (external/iptsd `etc/presets`, matched by the `[Device]` vendor and product; the Surface Pro 7 `045E:099F` and Pro 9 `045E:0C52`
+presets stop the finger dropping out while swiping, #199, #198); the sample config and then a `.conf` file dropped in `/data/vendor/iptsd` load after them and win, so a device can be tuned without a new
 build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `iptsd`.
 
 ## Hardware support
@@ -833,7 +834,7 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
 
 ### Tested devices
 
-What people reported on real PCs up to 2026-12-06, with releases up to 20261205-0826. The newest report of
+What people reported on real PCs up to 2026-12-07, with releases up to 20261205-0826. The newest report of
 each device counts.
 
 ✅ works, confirmed on that device | ⚠️ works in part, see the notes | 🔧 a fix was made, not confirmed on that
@@ -870,7 +871,8 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Fujitsu Arrows Tap Q739 (i5-8365U, UHD 620, Intel AC9560) | ✅ | ✅ | ✅ | ⚠️ | ✅ | · | · | · | ✅ | · | ✅ | · | · | · | [#78](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/78) |
 | Intel tablet with a BOE 1920x1280 panel and a light sensor | ✅ | ✅ | · | · | · | · | · | · | · | · | ✅ | · | · | · | [#93](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/93) |
 | Microsoft Surface Pro 5 | ✅ | ✅ | · | ❌ | · | · | · | · | ⚠️ | ⚠️ | · | · | · | · | [#10](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/10) |
-| Microsoft Surface Pro 7 (i7-1065G7) | ✅ | ✅ | · | ✅ | · | ✅ | ✅ | · | ✅ | ✅ | ⚠️ | ✅ | 🔧 | · | [#28](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/28), [#29](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/29), [#30](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/30), [#31](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/31) |
+| Microsoft Surface Pro 7 (i7-1065G7, 16 GB) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ⚠️ | · | [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#28](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/28), [#29](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/29), [#30](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/30), [#31](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/31), [#36](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/36), [#190](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/190), [#199](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/199) |
+| Microsoft Surface Pro 9 (i7-1265U, Iris Xe, 16 GB) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | [#19](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/19), [#128](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/128), [#129](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/129), [#130](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/130), [#198](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/198) |
 | Microsoft Surface Go 2 | ✅ | ✅ | · | 🔧 | ✅ | 🔧 | · | · | ✅ | ✅ | 🔧 | · | · | · | [#2](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/2), [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#24](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/24) |
 | Microsoft Surface Go 4 (Intel N200) | ✅ | ✅ | 🔧 | ✅ | · | · | 🔧 | ❌ | ⚠️ | ✅ | 🔧 | · | · | ✅ | [#16](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/16), [#17](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/17), [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#19](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/19), [#20](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/20), [#21](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/21) |
 | Microsoft Surface Laptop Go 2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | · | [#48](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/48) |
@@ -948,17 +950,28 @@ Notes:
   light on 20261203-0803.
 - **Surface Pro 5**: touch works, but light touches open the search; the pen was not tested. Wi-Fi turns itself
   off on 20261128-1800, also with a USB adapter. The Type Cover types; dragging with its touchpad does not work.
-- **Surface Pro 7**: on 20261130-0804, touch keeps working after a suspend, the built-in microphone records, the Type
-  Cover counts as a keyboard and the apps no longer crash when the on-screen keyboard opens. The accelerometer works; the
-  screen only rotated after `wm fixed-to-user-rotation disabled`, and the battery percentage only showed after turning
-  its switch off and on (both fixed in 20261130-1450, not confirmed). It has no light sensor. The pen was not reported.
-  Brightness works. After one update GRUB stopped at "kernel is too small" (#36).
+- **Surface Pro 7**: final state on 20261130-0804 (#199, the reporter no longer has the PC; its display had been replaced, which
+  likely explains the ghost contacts in one sensor column). Touch keeps working after a suspend (#28), the built-in microphones record
+  with SOF (`Dmic0 Capture Switch` on, #29), the Type Cover counts as a keyboard and the on-screen keyboard no longer crashes apps (#30),
+  suspend and Wi-Fi/Bluetooth (Marvell) work. The accelerometer works; the screen only rotated after `wm fixed-to-user-rotation disabled`
+  (#18) and the battery percentage only showed after turning its switch off and on (#31), both fixed in 20261130-1450, not confirmed.
+  The camera does not work: the IPU4 (`8086:8a19`) has no driver. With iptsd's defaults the finger dropped out while swiping;
+  `DisableOnPalm = false` with thresholds 16/10 fixed it, now the `surface-pro-7.conf` preset (not tested yet). It has no light
+  sensor. The pen was not reported. After one update GRUB stopped at "kernel is too small" (#36, fixed).
 - **Surface Go 2**: the pen (with hover) and the touchpad work. Wi-Fi was confirmed with the reporter's own fixes,
   and they also made fixes for sound and brightness; the released ones were not confirmed. One kernel panic
   without logs.
 - **Surface Go 4**: touch works, the pen was not reported. The taskbar is missing with the default boot entry and
   shows with the adb debug entry (#21, open). The cameras need a libcamera HAL. The front sensor's "stream stop time
   out" (OV5693 behind an IPU6, also in the Surface Pro 7+ and Pro 8) has a fix in `kernel/patches/0008`, not tested yet.
+- **Surface Pro 9**: tested from 20261203 to 20261207 (#198), installed next to Windows 11, Secure Boot on. Display at 60 and 120 Hz,
+  a USB-C dock monitor, Wi-Fi 6 (AX211), Bluetooth, sound and microphones (ALC274), YouTube, the Signature Keyboard and touchpad,
+  sensors with auto-rotate (#128), s2idle with the ithc inputs excluded (#129) and the pen (pressure, eraser, priority over touch) work. Once, on
+  the first boot of 20261204-1506, `surface_serial_hub` failed with `failed to setup IRQ` and the keyboard, touchpad and battery were
+  missing until a rebind (not seen again). With iptsd's defaults the finger dropped out every few mm; the reporter's config is now the
+  `surface-pro-9.conf` preset (`045E:0C52`, not tested yet). Camera, open: the rear OV13858 delivers real frames, the front OV5693 still
+  streams with a "Frame sync error" on every frame, the IR camera (SMO55F0) has no driver, and there is no camera HAL for the IPU6 (#19,
+  #130). Battery health, temperature and a charge limit are not reported. `Nl80211Native` lists no 6 GHz channels (not tested further).
 - **Surface Pro 9**: its IPU6 loaded, but the camera sensors (front OV5693 as `OVTI5693`, rear OV13858 as
   `OVTID858`) were not in ipu-bridge's list, so no sensor was connected. `kernel/patches/0020` to `0022` add the
   ids, the GPIO type 0x08 power rail of its INT3472 and the OV13858's own power-up, after the linux-surface
