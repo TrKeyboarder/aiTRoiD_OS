@@ -679,7 +679,7 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   by `kernel/build_facetimehd.sh` (the commit is pinned in the script; it compiles unchanged against 7.2) and
   kept out of ueventd (`kernel/modules.blocklist`). The camera's own processor runs Apple's firmware, which
   Apple's license does not let anyone redistribute, so it is not in the image: **Diagnostics > Camera** has a
-  **Download firmware** button for the Mac's owner. It sets `vendor.pc.facetimehd.install`, init starts
+  **Download firmware** button for the Mac's owner. It starts (`ctl.start`)
   `pc-facetimehd-fw` (`rootdir/pc-facetimehd-firmware.sh`), which fetches only the pieces it needs from Apple's
   macOS Sierra 10.12.6 update with HTTP range requests (about 18 MB: `AppleCameraInterface` for `firmware.bin`
   5.60.0, which every FaceTime HD Mac supports including the 12-inch MacBook, and `AppleCameraAssistant` for the

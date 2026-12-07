@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Downloads the FaceTime HD camera's firmware and sensor calibration files from Apple and installs them in
 # /metadata/pc-firmware/facetimehd. Apple's files cannot be redistributed, so they are taken from Apple's own server, on the
-# PC of the person who owns the Mac (init.pc.rc: service pc-facetimehd-fw, started by vendor.pc.facetimehd.install=1).
+# PC of the person who owns the Mac (init.pc.rc: service pc-facetimehd-fw, started by Diagnostics with ctl.start).
 #
 # The offsets, sizes and SHA-256 sums are those of patjak's facetimehd-firmware (GPL-2.0, facetimehd-firmware-install.sh,
 # firmware 5.60.0 of macOS Sierra 10.12.6, which every FaceTime HD Mac supports). Instead of the 1.9 GB update only the

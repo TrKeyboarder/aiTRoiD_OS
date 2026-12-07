@@ -64,12 +64,8 @@ service pc-hypervisor /vendor/bin/pc-hypervisor.sh
     oneshot
     disabled
 
-# The FaceTime HD camera's firmware, downloaded from Apple on the person's request (Diagnostics' camera page sets
-# vendor.pc.facetimehd.install): Apple's files are not ours to ship (rootdir/pc-facetimehd-firmware.sh).
-on property:vendor.pc.facetimehd.install=1
-    setprop vendor.pc.facetimehd.install 0
-    start pc-facetimehd-fw
-
+# The FaceTime HD camera's firmware, downloaded from Apple on the person's request (Diagnostics' camera page runs
+# ctl.start): Apple's files are not ours to ship (rootdir/pc-facetimehd-firmware.sh).
 service pc-facetimehd-fw /system/bin/sh /vendor/bin/pc-facetimehd-firmware.sh
     user root
     group root inet
