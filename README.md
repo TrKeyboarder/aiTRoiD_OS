@@ -670,6 +670,25 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   at 100% the controller never ran the Classic inquiry, which ended after 12.8 s with no result while LE
   devices showed ([#167](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/167), not confirmed
   yet; `patches/packages/modules/Bluetooth/0003`).
+- **Samsung Galaxy Book 12 (SM-W720)** ([#154](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/154), 🔧 not
+  confirmed on the PC yet):
+  - Speakers: the ALC298 has two smart amplifiers on the codec's I2C bus that none of the other Samsung fixups
+    wake. `kernel/patches/0026` adds a fixup for subsystem 144d:c14f (`model=alc298-samsung-sm-w720` forces it) that
+    sends the sequence of the Windows driver (the two amplifiers, the codec's own registers, speaker or headphone
+    routing by jack) at every codec init, so a resume sends it again. The volume controls are the generic ones.
+  - Brightness: the OLED panel ignores the backlight class and takes its brightness through DisplayPort AUX
+    writes. `pc-oled.sh` (`lights/`, started by `init.pc.rc`, this model only: DMI product `Galaxy Book 12`) runs
+    `pc-oled-brightness watch` (`external/SamsungGalaxyBook12`, our fork, with `patches/external/SamsungGalaxyBook12`
+    adding its Android.bp), which sends every value Android's slider writes to the backlight file to the panel and
+    sends it again after a suspend. Below about 40 of 100 the panel flickers (Teetoow's note). It needs the fork in
+    the tree; without it `device.mk` skips the tool.
+  - Bluetooth: see below, the QCA6174 had no address of its own.
+- **QCA6174 Bluetooth address**: a QCA6174 whose NVM holds no address (Galaxy Book 12) answers `00:00:00:00:5A:AD`,
+  the same on every such PC, and devices paired to it dropped and could not reconnect.
+  `kernel/patches-on-surface/0002` (applied after the Surface series, which also changes `btusb.c`) gives it an
+  address hashed from the PC's DMI identity (stable, different from PC to PC, locally administered; random
+  without a DMI identity) with the controller's own address command, only when the controller reports that default
+  one, at every open.
 - **Wi-Fi**: nl80211 without a vendor HAL; the framework adds `wlan0` (Marvell's interface is renamed to it).
   P2P is off on `wlan0` (`wifi/wpa_supplicant_overlay.conf`): on adapters without a dedicated P2P device
   (ath9k, mwifiex, most USB adapters) the supplicant would otherwise register `wlan0` as its P2P interface
@@ -1485,6 +1504,7 @@ license (see Credits).
 - [linux-surface](https://github.com/linux-surface/linux-surface): the Microsoft Surface kernel patches (touch screens, Wi-Fi quirks, Surface Aggregator and more), applied from our fork [mateusseiboth/linux-surface](https://github.com/mateusseiboth/linux-surface).
   - [iptsd](https://github.com/linux-surface/iptsd): the touch screen and pen daemon (all its touch processing), built for Android from our fork [mateusseiboth/iptsd](https://github.com/mateusseiboth/iptsd), whose port is by Mateus Seiboth (me).
 - [broadcom-wl-linux-mainline](https://github.com/joanbm/broadcom-wl-linux-mainline) by joanbm: the patches that keep Broadcom's `wl` (broadcom-sta, 6.30.223.271) building on current kernels, used from our fork [mateusseiboth/broadcom-wl-linux-mainline](https://github.com/mateusseiboth/broadcom-wl-linux-mainline) (the PCI ids and `wlan0`). The driver and its binary are Broadcom's, under Broadcom's license.
+- [SamsungGalaxyBook12](https://github.com/Teetoow/SamsungGalaxyBook12) by Teetoow (Aurelien Croc, AP2C, GPL-2.0): the OLED brightness tool and the ALC298 amplifier sequence of the Samsung Galaxy Book 12, used from our fork [mateusseiboth/SamsungGalaxyBook12](https://github.com/mateusseiboth/SamsungGalaxyBook12) (the brightness tool, built for Android) and ported to a kernel fixup (`kernel/patches/0026`); the sequence was worked out in [Launchpad bug 1851518](https://bugs.launchpad.net/ubuntu/+source/alsa-driver/+bug/1851518).
 - [Mesa](https://mesa3d.org), [minigbm](https://chromium.googlesource.com/chromiumos/platform/minigbm) (ChromiumOS), [drm_hwcomposer](https://gitlab.freedesktop.org/drm/hwcomposer), [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware), the [Linux kernel](https://kernel.org) and [Fedora](https://fedoraproject.org)'s kernel configuration, used as the base of `kernel/fedora-7.2.config`.
 
 Thanks to everyone behind these projects. Files taken from them keep their original licenses and copyright notices.

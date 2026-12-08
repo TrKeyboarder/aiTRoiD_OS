@@ -1,0 +1,211 @@
+From 701637fefb77e10c1b797b8baabb431bcd7e9684 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Mon, 7 Dec 2026 20:13:10 -0400
+Subject: [PATCH] Android: build the brightness tool, poll the backlight, find
+ the panel's AUX channel
+
+The Android build needs an Android.bp (pc-oled-brightness).
+
+The watch mode waited for a directory notification on the backlight class, which sysfs does
+not send for a write to the brightness file (Android's Lights HAL writes it), so it now looks
+at the file five times a second. It also keeps using the AUX descriptor it reopened after a
+suspend instead of the closed one.
+
+The panel's DP AUX channel is no longer assumed to be /dev/drm_dp_aux0: the first channel
+that answers the panel's handshake is used.
+---
+ Android.bp        | 19 ++++++++++
+ brightness/main.c | 95 +++++++++++++++++++++++++++++------------------
+ 2 files changed, 77 insertions(+), 37 deletions(-)
+ create mode 100644 Android.bp
+
+diff --git a/Android.bp b/Android.bp
+new file mode 100644
+index 0000000..582d988
+--- /dev/null
++++ b/Android.bp
+@@ -0,0 +1,19 @@
++// Brightness of the OLED panel of the Samsung Galaxy Book 12 (SM-W720): the panel takes its brightness
++// and color profile through DisplayPort AUX writes, not through the backlight class. Built for
++// LineageOS for PCs (device/pc/pc_x86_64, rootdir/pc-oled.sh runs it on that model only).
++cc_binary {
++    name: "pc-oled-brightness",
++    vendor: true,
++    srcs: [
++        "brightness/brightness.c",
++        "brightness/dpAux.c",
++        "brightness/main.c",
++        "brightness/tables.c",
++    ],
++    cflags: [
++        "-D_GNU_SOURCE",
++        "-Wno-error",
++        "-Wno-unused-variable",
++        "-Wno-unused-parameter",
++    ],
++}
+diff --git a/brightness/main.c b/brightness/main.c
+index 5229e4d..d3f9b3b 100644
+--- a/brightness/main.c
++++ b/brightness/main.c
+@@ -24,11 +24,14 @@
+ #include "brightness.h"
+ #include "dpAux.h"
+ 
+-#define AUX_PATH "/dev/drm_dp_aux0"
++#define AUX_PATH_FORMAT "/dev/drm_dp_aux%d"
++#define AUX_PATH_MAX 8
+ #define BACKLIGHT_PATH "/sys/class/backlight/intel_backlight"
+ #define BRIGHTNESS_PATH BACKLIGHT_PATH "/brightness"
+ #define MAX_BRIGHTNESS_PATH BACKLIGHT_PATH "/max_brightness"
+ 
++static char auxPath[64] = "/dev/drm_dp_aux0";
++
+ struct {
+     pthread_mutex_t         lock;
+     displayBrightness_t*    dp;
+@@ -55,7 +58,7 @@ def handler(aux, displayInfo, cc5State, maxBrightness):
+         LOCK.release()
+ */
+ 
+-void sigIOHandler(int)
++void sigIOHandler(int unused)
+ {
+     FILE *handle;
+ 
+@@ -75,7 +78,7 @@ void sigIOHandler(int)
+ 
+         // Reopen the AUX device (in case of leaving power sleep mode)
+         dpAuxClose(sigData.aux);
+-        sigData.aux = dpAuxOpen(AUX_PATH);
++        sigData.aux = dpAuxOpen(auxPath);
+         accessParaAuxRegs(sigData.aux);
+ 
+         // Set the new brightness
+@@ -85,12 +88,31 @@ void sigIOHandler(int)
+     pthread_mutex_unlock(&sigData.lock);
+ }
+ 
++static int readBrightness(void)
++{
++    char buffer[256];
++    FILE *handle;
++
++    if ((handle = fopen(BRIGHTNESS_PATH, "r")) == NULL)
++        return -1;
++    if (fgets(buffer, sizeof(buffer), handle) == NULL) {
++        fclose(handle);
++        return -1;
++    }
++    fclose(handle);
++    return strtol(buffer, NULL, 10);
++}
++
++/*
++ * Android's Lights HAL (and the composer) write the backlight's brightness file; sysfs does not
++ * notify anybody of that, so the file is polled. A gap between two rounds longer than the sleep
++ * means the computer was suspended: the panel forgot its settings.
++ */
+ void watch(aux_t aux, displayBrightness_t *dp, int colorProfile)
+ {
+-    int fd, maxBrightness;
++    int brightness, lastBrightness = -1;
+     time_t lastTS, newTS;
+     char buffer[256];
+-    size_t size;
+     FILE *handle;
+ 
+     // Get the maximum brightness value
+@@ -106,44 +128,48 @@ void watch(aux_t aux, displayBrightness_t *dp, int colorProfile)
+     sigData.dp = dp;
+     sigData.aux = aux;
+     sigData.maxBrightness = strtol((char *)&buffer, (char **)NULL, 10);
+-
+-    // Set the signal handler
+-    signal(SIGIO, sigIOHandler);
+-
+-    // Set the brightness
+-    sigIOHandler(0);
+-    setColorProfile(aux, dp, colorProfile);
+-
+-    // Open the /sys brightness directory in order to check changes
+-    if ((fd = open(BACKLIGHT_PATH, O_RDONLY)) == -1) {
+-        fprintf(stderr, "Error while opening path " BACKLIGHT_PATH "\n");
+-        return;
+-    }
+-    fcntl(fd, F_SETSIG, 0); 
+-    if (fcntl(fd, F_NOTIFY, DN_MODIFY | DN_MULTISHOT) == -1) {
+-        fprintf(stderr, "Cannot watch for changes on path " BACKLIGHT_PATH 
+-            "\n");
++    if (sigData.maxBrightness <= 0) {
++        fprintf(stderr, "Invalid maximum brightness\n");
+         return;
+     }
+ 
++    sigIOHandler(0);
++    setColorProfile(sigData.aux, dp, colorProfile);
++
+     lastTS = time(NULL);
+     while (1) {
+-        sleep(2);
++        usleep(200000);
+         newTS = time(NULL);
+-        /*
+-         * This hacks in order to set back the previous brightness configuration
+-         * after the computer come back from power sleep state.
+-         */
++        brightness = readBrightness();
+         if (newTS - lastTS > 4) {
+-            // Reset the current brightness
++            // Back from the power sleep state: set the brightness and the color profile again
++            sigIOHandler(0);
++            setColorProfile(sigData.aux, dp, colorProfile);
++        } else if (brightness >= 0 && brightness != lastBrightness) {
+             sigIOHandler(0);
+-            // Reset the current color profile
+-            setColorProfile(aux, dp, colorProfile);
+         }
++        if (brightness >= 0)
++            lastBrightness = brightness;
+         lastTS = newTS;
+     }
+ }
+ 
++/* The DP AUX channel of the panel is the one that answers the display's own handshake. */
++static displayBrightness_t *findPanel(aux_t *aux, int colorProfile)
++{
++    displayBrightness_t *dp;
++
++    for (int i=0; i < AUX_PATH_MAX; i++) {
++        snprintf(auxPath, sizeof(auxPath), AUX_PATH_FORMAT, i);
++        if (!(*aux = dpAuxOpen(auxPath)))
++            continue;
++        if ((dp = initBrightness(*aux, colorProfile)))
++            return dp;
++        dpAuxClose(*aux);
++    }
++    return NULL;
++}
++
+ int main(int argc, char** argv)
+ {
+     int brightness, colorProfile=3;
+@@ -161,13 +187,8 @@ int main(int argc, char** argv)
+         return 0;
+     }
+     
+-    // Open the DP AUX channel
+-    if (!(aux = dpAuxOpen(AUX_PATH))) {
+-        fprintf(stderr, "Cannot open DP AUX device\n");
+-        return 1;
+-    }
+-
+-    if (!(dp = initBrightness(aux, colorProfile))) {
++    // Open the DP AUX channel of the panel
++    if (!(dp = findPanel(&aux, colorProfile))) {
+         fprintf(stderr, "Cannot initialize the display\n");
+         return 2;
+     }
+-- 
+2.56.0
+

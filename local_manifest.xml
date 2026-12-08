@@ -57,6 +57,9 @@
        some of its patches (kernel/build_kernel.sh); iptsd turns the IPTS touch screen's data into touch. -->
   <project path="external/linux-surface" name="linux-surface" remote="pc" revision="master" />
   <project path="external/iptsd" name="iptsd" remote="pc" revision="lineage-pc" />
+  <!-- Samsung Galaxy Book 12 (SM-W720): the OLED panel takes its brightness through DisplayPort AUX writes. Our fork of
+       Teetoow's SamsungGalaxyBook12 (Aurelien Croc); patches/external/SamsungGalaxyBook12 adds its Android.bp. -->
+  <project path="external/SamsungGalaxyBook12" name="SamsungGalaxyBook12" remote="pc" revision="main" />
   <!-- Broadcom Wi-Fi: wl (broadcom-sta), the only driver of the 802.11ac BCM4352 and BCM4360 and of chips b43 has no
        firmware for. Our fork of joanbm/broadcom-wl-linux-mainline (Broadcom's tarball with patches for current
        kernels; the tarball itself is downloaded by kernel/build_wl.sh): adds the PCI ids wl claims and wlan0. -->

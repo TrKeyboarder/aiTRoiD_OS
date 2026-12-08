@@ -22,6 +22,11 @@
 # Power HAL (power/).
 /(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.pc u:object_r:hal_power_pc_exec:s0
 
+# OLED panel of the Samsung Galaxy Book 12 (lights/pc-oled.sh, external/SamsungGalaxyBook12).
+/(vendor|system/vendor)/bin/pc-oled\.sh u:object_r:pc_oled_exec:s0
+/(vendor|system/vendor)/bin/pc-oled-brightness u:object_r:pc_oled_exec:s0
+/dev/drm_dp_aux[0-9]+ u:object_r:pc_oled_device:s0
+
 # Surface touch screens with Intel IPTS (touch/, external/iptsd).
 /(vendor|system/vendor)/bin/pc-iptsd\.sh u:object_r:pc_iptsd_exec:s0
 /(vendor|system/vendor)/bin/iptsd u:object_r:iptsd_exec:s0

@@ -235,7 +235,13 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     wpa_supplicant \
     pc-radios.sh \
+    pc-oled.sh \
     android.hardware.bluetooth-service.default
+# Brightness of the Samsung Galaxy Book 12's OLED panel (lights/pc-oled.sh): the tool is our fork of Teetoow's
+# (external/SamsungGalaxyBook12, patches/apply.sh adds its Android.bp), built when that project is in the tree.
+ifneq ($(wildcard external/SamsungGalaxyBook12/Android.bp),)
+PRODUCT_PACKAGES += pc-oled-brightness
+endif
 PRODUCT_VENDOR_PROPERTIES += \
     wifi.interface=wlan0 \
     wifi.direct.interface=p2p-dev-wlan0

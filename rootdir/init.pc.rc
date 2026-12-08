@@ -98,6 +98,17 @@ service pc-radios /vendor/bin/pc-radios.sh
 on property:sys.boot_completed=1
     start pc-radios
 
+# The OLED panel of the Samsung Galaxy Book 12 takes its brightness through DisplayPort AUX writes; other PCs
+# leave the script at once (lights/pc-oled.sh).
+service pc-oled /vendor/bin/pc-oled.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+on boot
+    start pc-oled
+
 on post-fs-data
     mkdir /data/vendor/wifi 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
