@@ -39,6 +39,17 @@ class EntriesTest(unittest.TestCase):
                       destinations)
         self.assertTrue(all(src.is_file() for src, _ in files))
 
+    def test_google_swaps_aperture_for_the_desktop_camera(self):
+        reference = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, reference)
+        for source, _ in GOOGLE_FILES:
+            (reference / source).parent.mkdir(parents=True, exist_ok=True)
+            (reference / source).write_bytes(b"x")
+        files, hidden = google_entries(reference)
+        self.assertIn("system/product/app/AL_Camera/AL_Camera.apk", [dest for _, dest in files])
+        self.assertIn("system/product/app/Aperture", hidden)
+        self.assertNotIn("system/product/app/Aperture", none_entries()[1])
+
     def test_google_needs_every_file_of_the_reference(self):
         with self.assertRaises(FileNotFoundError):
             google_entries(Path(tempfile.mkdtemp()))

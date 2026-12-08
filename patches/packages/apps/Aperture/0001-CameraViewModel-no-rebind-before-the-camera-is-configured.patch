@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Mon, 7 Dec 2026 20:10:27 -0400
+Subject: [PATCH] CameraViewModel: no rebind before the camera is configured
+
+Change-Id: I793a2f5d370ccea62ab44c18c5e10c52301dced2
+---
+ .../org/lineageos/aperture/viewmodels/CameraViewModel.kt    | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+index 2fc11c2..400dabd 100644
+--- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
++++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+@@ -955,6 +955,12 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+                     preferencesRepository.distortionCorrectionMode,
+                     preferencesRepository.hotPixelMode,
+                 ) { }.drop(1).collectLatest {
++                    // A preference that settles while the camera is still being picked has nothing
++                    // to rebind yet: the first configuration reads the preferences itself
++                    if (_cameraConfiguration.value == null) {
++                        return@collectLatest
++                    }
++
+                     updateConfiguration<CameraConfiguration> { cameraConfiguration ->
+                         createInitialCameraConfiguration(
+                             camera = cameraConfiguration.camera,
+-- 
+2.56.0
+

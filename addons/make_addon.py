@@ -50,10 +50,20 @@ CHROMIUM_PATHS = [
     "system/product/app/PcChromium",
 ]
 
+# Google's desktop Camera (com.google.android.desktop.camera) is the camera app there, as on a Googlebook:
+# Aperture and its lens launcher go away (#204). The microG edition keeps Aperture.
+APERTURE_PATHS = [
+    "system/product/app/Aperture",
+    "system/product/app/ApertureLensLauncher",
+]
+
 GOOGLE_FILES = [
     ("product/app/Chrome/Chrome.apk", "system/product/app/Chrome/Chrome.apk"),
     ("product/app/TrichromeLibrary/TrichromeLibrary.apk",
      "system/product/app/TrichromeLibrary/TrichromeLibrary.apk"),
+    ("product/app/AL_Camera/AL_Camera.apk", "system/product/app/AL_Camera/AL_Camera.apk"),
+    ("product/etc/default-permissions/default-permissions-camera.xml",
+     "system/product/etc/default-permissions/default-permissions-camera.xml"),
     # The screen reader and its voice, as on a Googlebook (#156).
     ("product/app/talkback/talkback.apk", "system/product/app/talkback/talkback.apk"),
     ("product/app/GoogleTTS/GoogleTTS.apk", "system/product/app/GoogleTTS/GoogleTTS.apk"),
@@ -79,8 +89,8 @@ GOOGLE_FILES = [
      "system/product/etc/default-permissions/default-permissions-google.xml"),
 ]
 
-# What the Google apps edition hides from the system: microG and our Chromium.
-GAPPS_HIDDEN = MICROG_PATHS + CHROMIUM_PATHS
+# What the Google apps edition hides from the system: microG, our Chromium and Aperture.
+GAPPS_HIDDEN = MICROG_PATHS + CHROMIUM_PATHS + APERTURE_PATHS
 
 TITLES = {"google": "Google apps", "none": "No Google services"}
 
