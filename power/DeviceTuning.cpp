@@ -116,6 +116,10 @@ void DeviceTuning::addSataHosts(std::vector<Knob>& knobs) {
 static constexpr std::array<const char*, 4> kAwakePciClasses = {"0x06", "0x1180", "0x0c05", "0x0580"};
 // A USB controller that sleeps must still be able to wake the PC for the keyboard behind it.
 static constexpr char kUsbControllerClass[] = "0x0c03";
+// Storage controllers (SATA/AHCI 0x0106, NVMe 0x0108, RAID, SCSI) never sleep and never get ASPM: the
+// system image is mapped from the disk behind one, and a drive that leaves the bus mid-run kills init
+// with SIGBUS (the MacBook Air 7,2 with an Apple SSD, #184). A disk that sleeps is not worth that.
+static constexpr char kStorageControllerClass[] = "0x01";
 
 static bool isSleepingWithS3() {
     return readValue("/sys/power/mem_sleep").find("[deep]") != std::string::npos;
@@ -136,6 +140,11 @@ void DeviceTuning::addPciDevices(std::vector<Knob>& knobs) {
         const std::string base = std::string(kPciDevices) + "/" + device;
         const std::string pciClass = readValue(base + "/class");
         if (isSleepingWithS3() && isAwakePciClass(pciClass)) continue;
+        if (pciClass.rfind(kStorageControllerClass, 0) == 0) {
+            // Last in the list, so it wins over the global policy written first.
+            knobs.push_back({base + "/link/l1_aspm", {"0"}, "1"});
+            continue;
+        }
         knobs.push_back({base + "/power/control", {"auto"}, "on"});
         if (pciClass.rfind(kUsbControllerClass, 0) == 0) {
             knobs.push_back({base + "/power/wakeup", {"enabled"}, "enabled"});
@@ -180,6 +189,7 @@ void DeviceTuning::suspendUnboundPci() {
         const std::string base = std::string(kPciDevices) + "/" + device;
         if (exists(base + "/driver")) continue;
         if (readValue(base + "/class").rfind("0x06", 0) == 0) continue;
+        if (readValue(base + "/class").rfind(kStorageControllerClass, 0) == 0) continue;
         if (isSleepingWithS3() && isAwakePciClass(readValue(base + "/class"))) continue;
         writeValue(base + "/power/control", "auto");
     }
