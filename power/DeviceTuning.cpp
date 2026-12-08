@@ -17,19 +17,17 @@ constexpr char kPciDevices[] = "/sys/bus/pci/devices";
 constexpr char kUsbDevices[] = "/sys/bus/usb/devices";
 constexpr char kScsiHosts[] = "/sys/class/scsi_host";
 
-constexpr char kInputDevices[] = "/sys/class/input";
-
 // USB classes that stay awake: audio (headsets) clicks and drops the start of a sound; mass storage
-// (card readers, drives) rescans its partitions on resume (the Surface Pro 7's card reader did, #190).
-constexpr std::array<const char*, 2> kAwakeUsbClasses = {"01", "08"};
+// (card readers, drives) rescans its partitions on resume (the Surface Pro 7's card reader did, #190);
+// wireless controllers (class e0, the Bluetooth adapters): an Intel 7260 asleep with a speaker connected
+// answered the next connect with page timeouts and lost the link at the first sound (#167).
+constexpr std::array<const char*, 3> kAwakeUsbClasses = {"01", "08", "e0"};
 // HID (keyboards, mice, touchpads) would lag on the first move after a pause, so it stays awake too,
 // except the keyboards below.
 constexpr std::array<const char*, 1> kHidUsbClasses = {"03"};
 // A keyboard sleeps after this long without a key, in milliseconds. Long enough that typing never
 // meets a sleeping device, short enough for the USB controller to reach D3 before the PC sleeps.
 constexpr char kKeyboardAutosuspendMs[] = "3000";
-// Wireless controllers: the Bluetooth adapters.
-constexpr std::array<const char*, 1> kBluetoothUsbClasses = {"e0"};
 
 template <size_t N>
 bool isOneOf(const std::string& usbClass, const std::array<const char*, N>& classes) {
@@ -67,17 +65,6 @@ bool hasKeyboardInterface(const std::string& device, const std::vector<std::stri
             readValue(path + "/bInterfaceProtocol") == "01") {
             return true;
         }
-    }
-    return false;
-}
-
-// Android's Bluetooth HID host makes its keyboards and mice through uhid: an input device under
-// /devices/virtual/misc/uhid/ is a Bluetooth one.
-bool hasBluetoothInput() {
-    for (const std::string& input : listDir(kInputDevices)) {
-        char target[PATH_MAX] = {};
-        const std::string link = std::string(kInputDevices) + "/" + input;
-        if (realpath(link.c_str(), target) && strstr(target, "/uhid/")) return true;
     }
     return false;
 }
@@ -156,11 +143,8 @@ void DeviceTuning::addPciDevices(std::vector<Knob>& knobs) {
     }
 }
 
-// A Bluetooth adapter sleeps on battery while no Bluetooth keyboard or mouse is connected, and
-// wakes up when one connects (an input uevent runs this again): it would make them lag.
 void DeviceTuning::addUsbDevices(std::vector<Knob>& knobs) {
     const std::vector<std::string> entries = listDir(kUsbDevices);
-    const std::string bluetoothOnBattery = hasBluetoothInput() ? "on" : "auto";
     for (const std::string& entry : entries) {
         // Interfaces ("1-2:1.0") have no power control of their own.
         if (entry.find(':') != std::string::npos || hasClass(entry, entries, kAwakeUsbClasses)) {
@@ -170,10 +154,7 @@ void DeviceTuning::addUsbDevices(std::vector<Knob>& knobs) {
             addUsbKeyboard(knobs, entry, entries);
             continue;
         }
-        const bool bluetooth = hasClass(entry, entries, kBluetoothUsbClasses);
-        knobs.push_back({std::string(kUsbDevices) + "/" + entry + "/power/control",
-                         {bluetooth ? bluetoothOnBattery : "auto"},
-                         "on"});
+        knobs.push_back({std::string(kUsbDevices) + "/" + entry + "/power/control", {"auto"}, "on"});
     }
 }
 

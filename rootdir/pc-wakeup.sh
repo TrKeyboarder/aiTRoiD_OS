@@ -41,6 +41,14 @@ for dev in /sys/bus/usb/devices/*; do
     done
     [ "$keyboard" = 1 ] || echo disabled > "$dev/power/wakeup"
 done
+# Bluetooth adapters never autosuspend (#167): btusb turns USB autosuspend on at probe, and an Intel 7260 that
+# slept with a speaker connected answered the next connect with page timeouts and learned of a dead link only
+# when A2DP started (supervision timeout, reason 0x08). The Power HAL leaves them alone on battery too.
+for dev in /sys/bus/usb/devices/*; do
+    case ${dev##*/} in *:*|usb*) continue ;; esac
+    [ "$(cat "$dev/bDeviceClass" 2>/dev/null)" = e0 ] || continue
+    echo on > "$dev/power/control"
+done
 # Wired network cards (PCI class 0x0200) wake the PC when their link changes, and the link changes while
 # the PC goes to sleep: every suspend of a Latitude 7490 (e1000e) aborted at once. Android has no use for
 # wake-on-LAN; Wi-Fi cards are left as they are.
