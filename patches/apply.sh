@@ -10,7 +10,10 @@ cd "$HERE"
 find . -name '*.patch' -printf '%h\n' | sort -u | while read -r dir; do
 	project=${dir#./}
 	for patch in "$HERE/$project"/*.patch; do
-		subject=$(sed -n 's/^Subject: \(\[PATCH[^]]*\] \)\?//p' "$patch" | head -1)
+		# The Subject header of a long title goes on in indented lines; they are one subject.
+		subject=$(awk '/^Subject: /{s=$0; sub(/^Subject: (\[PATCH[^]]*\] )?/, "", s)
+			while ((getline line) > 0 && line ~ /^[ \t]/) { sub(/^[ \t]+/, " ", line); s = s line }
+			print s; exit}' "$patch")
 		# grep without -q reads all of git log: -q would stop early, git log would die of SIGPIPE and pipefail
 		# would turn a patch already applied into one to apply again.
 		if git -C "$TOP/$project" log --format=%s -200 | grep -xF -- "$subject" >/dev/null; then
