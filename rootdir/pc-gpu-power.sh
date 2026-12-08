@@ -5,10 +5,6 @@
 
 log() { /system/bin/log -t pc-gpu-power "$*"; }
 
-case " $(cat /proc/cmdline) " in
-    *" pc.dgpu=on "*) exit 0 ;;
-esac
-
 switch=/sys/kernel/debug/vgaswitcheroo/switch
 
 # The PCI address of the GPU that drives a DRM connector, empty when it is not connected.
@@ -17,6 +13,34 @@ connected_on() {
         [ "$(cat "$status" 2>/dev/null)" = connected ] || continue
         basename "$(readlink -f "${status%/status}/device")"
     done
+}
+
+# OpenGL draws with the GPU that drives the built-in panel, the one minigbm allocates on (#192): a hybrid
+# laptop with the panel on Intel and an AMD card otherwise drew on AMD into Intel buffers it can't read, and
+# SurfaceFlinger aborted on "Failed to create a valid texture" (#209). Mesa compares this with the DRM driver.
+render_on_panel_gpu() {
+    # A hybrid laptop's GPU drivers may still be probing: wait up to 10 s for its panel.
+    gpus=$(cat /sys/bus/pci/devices/*/class 2>/dev/null | grep -c '^0x03')
+    tries=1
+    [ "$gpus" -ge 2 ] && ls /sys/class/power_supply/BAT* >/dev/null 2>&1 && tries=20
+    while [ $tries -gt 0 ] && ! render_on_connected_panel; do
+        tries=$((tries - 1))
+        [ $tries -gt 0 ] && sleep 0.5
+    done
+}
+
+render_on_connected_panel() {
+    for status in /sys/class/drm/card*-eDP-*/status /sys/class/drm/card*-LVDS-*/status \
+        /sys/class/drm/card*-DSI-*/status; do
+        [ "$(cat "$status" 2>/dev/null)" = connected ] || continue
+        card=${status%/status}; card=${card%%-*}
+        driver=$(basename "$(readlink -f "$card/device/driver")")
+        [ -n "$driver" ] || continue
+        setprop drm.gpu.vendor_name "$driver"
+        log "OpenGL on the panel's GPU: $driver"
+        return 0
+    done
+    return 1
 }
 
 # A MacBook with gmux started with apple_gmux.igd=1: its mux sends the panel to the integrated GPU (apple-gmux,
@@ -66,6 +90,11 @@ allow_idle_gpu_suspend() {
     done
 }
 
+case " $(cat /proc/cmdline) " in
+    *" pc.dgpu=on "*) render_on_panel_gpu; exit 0 ;;
+esac
 power_off_gmux_gpu
+# After the gmux switch, which can move the panel to the integrated GPU.
+render_on_panel_gpu
 [ "$(getprop vendor.pc.dgpu)" = off ] || allow_idle_gpu_suspend
 exit 0
