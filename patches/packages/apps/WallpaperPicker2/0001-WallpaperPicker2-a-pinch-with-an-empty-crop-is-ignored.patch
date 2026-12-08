@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Mon, 07 Dec 2026 20:18:04 -0400
+Subject: [PATCH] WallpaperPicker2: a pinch with an empty crop is ignored
+
+A pinch or a scroll zoom on a PC can report a zoom that isn't finite or an
+empty crop before the image has a size; the crop was stored anyway and the
+scale math later divided by zero, which crashed the picker.
+---
+diff --git a/src/com/android/wallpaper/picker/preview/ui/util/FullResImageViewUtil.kt b/src/com/android/wallpaper/picker/preview/ui/util/FullResImageViewUtil.kt
+index 3e62b97..cee1182 100644
+--- a/src/com/android/wallpaper/picker/preview/ui/util/FullResImageViewUtil.kt
++++ b/src/com/android/wallpaper/picker/preview/ui/util/FullResImageViewUtil.kt
+@@ -50,7 +50,9 @@ object FullResImageViewUtil {
+         val defaultRawWallpaperRect =
+             WallpaperCropUtils.calculateVisibleRect(rawWallpaperSize, viewSize)
+         val visibleRawWallpaperRect =
+-            cropRect?.let { CropSizeUtil.fitCropRectToLayoutDirection(it, displaySize, isRtl) }
++            cropRect
++                ?.takeIf { !it.isEmpty && displaySize.y > 0 }
++                ?.let { CropSizeUtil.fitCropRectToLayoutDirection(it, displaySize, isRtl) }
+                 ?: defaultRawWallpaperRect
+ 
+         val centerPosition =
+@@ -93,7 +95,9 @@ object FullResImageViewUtil {
+         val defaultRawWallpaperRect: RectF =
+             calculateVisibleRect(rawWallpaperSize, scaleImageViewSize)
+         val visibleRawWallpaperRect: RectF =
+-            cropRect?.let { fitCropRectToLayoutDirection(it, displaySize, isRtl) }
++            cropRect
++                ?.takeIf { !it.isEmpty && displaySize.y > 0 }
++                ?.let { fitCropRectToLayoutDirection(it, displaySize, isRtl) }
+                 ?: defaultRawWallpaperRect
+ 
+         val centerPosition =
+diff --git a/src/com/android/wallpaper/picker/preview/ui/util/SubsamplingScaleImageViewUtil.kt b/src/com/android/wallpaper/picker/preview/ui/util/SubsamplingScaleImageViewUtil.kt
+index ae7b3c9..a9e991f 100644
+--- a/src/com/android/wallpaper/picker/preview/ui/util/SubsamplingScaleImageViewUtil.kt
++++ b/src/com/android/wallpaper/picker/preview/ui/util/SubsamplingScaleImageViewUtil.kt
+@@ -29,13 +29,26 @@ object SubsamplingScaleImageViewUtil {
+         setOnStateChangedListener(
+             object : SubsamplingScaleImageView.OnStateChangedListener {
+                 override fun onScaleChanged(p0: Float, p1: Int) {
+-                    onNewCrop.invoke(getCropRect(), scale)
++                    notifyCrop(onNewCrop)
+                 }
+ 
+                 override fun onCenterChanged(p0: PointF?, p1: Int) {
+-                    onNewCrop.invoke(getCropRect(), scale)
++                    notifyCrop(onNewCrop)
+                 }
+             }
+         )
+     }
++
++    // A pinch on a desktop can report a state before the image has a size or while the scale is
++    // not a usable number. An empty crop or a non finite zoom would only break the later maths
++    // (divisions by zero, an infinite scale handed back to the view), so such states are skipped.
++    private fun SubsamplingScaleImageView.notifyCrop(
++        onNewCrop: (crop: Rect, zoom: Float) -> Unit
++    ) {
++        val zoom = scale
++        if (!isReady || !zoom.isFinite() || zoom <= 0f) return
++        val crop = getCropRect()
++        if (crop.isEmpty) return
++        onNewCrop.invoke(crop, zoom)
++    }
+ }
+-- 
+2.47.0
