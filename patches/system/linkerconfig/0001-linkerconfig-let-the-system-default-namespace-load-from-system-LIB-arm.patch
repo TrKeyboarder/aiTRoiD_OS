@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Tue, 8 Dec 2026 21:00:00 -0400
+Subject: [PATCH] linkerconfig: let the system default namespace load from
+ /system/${LIB}/arm
+
+Intel Houdini, the native bridge LineageOS for PCs uses for 32-bit ARM
+apps, keeps its guest folder in /system/lib/arm and dlopens its x86 helper
+/system/lib/arm/libtcb.so from there by full path. The default namespace
+of the system section does not permit that folder, so the 32-bit zygote's
+apps lost the bridge. Permit /system/${LIB}/arm next to drm, hw and vulkan.
+
+The same source builds /system/bin/linkerconfig and the copy in the
+com.android.runtime APEX that init runs.
+---
+ contents/namespace/systemdefault.cc | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/contents/namespace/systemdefault.cc b/contents/namespace/systemdefault.cc
+index 842fd83..d130ddc 100644
+--- a/contents/namespace/systemdefault.cc
++++ b/contents/namespace/systemdefault.cc
+@@ -44,6 +44,9 @@ void SetupSystemPermittedPaths(Namespace* ns) {
+       "/system/${LIB}/extractors",
+       "/system/${LIB}/hw",
+       "/system/${LIB}/vulkan",
++      // A native bridge for 32-bit ARM apps (Houdini) dlopens its own x86 helpers from its guest
++      // folder, /system/lib/arm (LineageOS for PCs).
++      "/system/${LIB}/arm",
+       system_ext + "/${LIB}",
+ 
+       // These are where odex files are located. libart has to be able to dlopen
+-- 
+2.47.0
+

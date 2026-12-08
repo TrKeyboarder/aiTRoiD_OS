@@ -21,7 +21,7 @@ an existing partition and booted through GRUB, in the spirit of Android-x86 and 
 | Installer | `PcInstaller` app + `pc-installd` root service ([packages/apps/PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller)), UEFI and BIOS, install, update (also from a USB drive on an installed system) and removal; GRUB's BIOS boot sector checked in QEMU, Android not yet booted |
 | Desktop UI | [vendor/pc/ui](https://github.com/mateusseiboth/android_vendor_pc_ui) + `pc` branches of frameworks/base and Launcher3; runs in QEMU/KVM (screenshots below) |
 | Linux terminal | **Terminal** runs Linux containers (Debian, Ubuntu, Fedora, Arch...) through the root service `pc-containerd`, with an Android shell; Linux apps open as windows through PcWayland |
-| ARM apps | libndk_translation (Berberis) from a local-only vendor folder, arm64 only |
+| ARM apps | arm64 through libndk_translation (Berberis), 32-bit ARM through Intel Houdini 14, both from a local-only vendor folder |
 | Google services | microG by default; a Google apps edition for builders who bring the files themselves |
 | Browser | Chromium "Android Desktop" (Google's snapshot builds, fetched by the builder, signed with our key); Jelly when the fetch or the key is missing |
 | Remote desktop | CapivaRDP ([rdp-client-android](https://github.com/mateusseiboth/rdp-client-android), `br.com.capivapp.rdpclient`), the owner's signed APK from the local `vendor/capivapp` (never pushed), in both editions; builds without it lack the app |
@@ -52,7 +52,9 @@ lets old controllers without Low Energy (Bluetooth 2.1/3.0, such as the Atheros 
 Classic only, instead of crashing the Bluetooth process in a loop, Mesa svga's RGBA and RGBX window
 buffers for VMware, a fix to the default Bluetooth HAL, which spun on short rfkill reads at full CPU
 and flooded logcat (Realtek RTL8852BU), the audio HAL opening the built-in microphone's PCM on SOF cards
-(Surface Pro 7), and inputflinger counting a Surface Type Cover as an alphabetic keyboard.
+(Surface Pro 7), inputflinger counting a Surface Type Cover as an alphabetic keyboard, and linkerconfig
+letting the system namespace load from `/system/${LIB}/arm`, where Houdini keeps its helper for 32-bit ARM
+apps (see [ARM apps](#arm-apps)).
 The Bluetooth stack also serves every HID service of a Low Energy keyboard or touchpad (before, only the first
 was read, so the Brydge 12.3 Pro+ touchpad was ignored and its keyboard stopped after the first touch): the
 report maps are joined into one descriptor with unique Report IDs, as found in
@@ -1401,6 +1403,21 @@ from the Android 17 emulator image (`system-images;android-37.0;google_apis;x86_
 in the `ro.product.cpu.abilist*` properties. ARM executables run through binfmt_misc
 (`CONFIG_BINFMT_MISC=y`). Never publish these folders.
 
+**32-bit ARM apps** (`armeabi-v7a`, `armeabi`) run through Intel Houdini 14 (`14.0.0_y.GoogleGame_com1.3`, the
+build of Google Play Games for PC), taken from the `14.0` folder of
+[SGNight/Arm-NativeBridge](https://github.com/SGNight/Arm-NativeBridge) (commit `01df305`), which took it from
+supremegamers' `vendor_intel_proprietary_houdini` (`hpe-14`). Only its 32-bit half is used; arm64 stays on
+libndk_translation. The local `vendor/pc-ndk-local/houdini/houdini.mk`, included by `ndk_translation.mk`,
+installs the stock `libhoudini.so` as `/system/lib/libndk_translation.so` (one bridge name serves both
+zygotes), its guest libraries in `/system/lib/arm`, and its runner as the interpreter of the `arm_exe`/`arm_dyn`
+binfmt_misc handlers; it sets `ro.dalvik.vm.isa.arm=x86` and `ndk_translation.mk` adds `armeabi-v7a,armeabi`
+after the native ABIs. Houdini dlopens its x86 helper `/system/lib/arm/libtcb.so` by full path, so
+`patches/system/linkerconfig` permits `/system/${LIB}/arm` in the system namespace (the same source builds
+the `linkerconfig` of the runtime APEX that init runs). The build stops when a Houdini file is missing, so
+an image never announces the 32-bit ARM ABIs without the bridge behind them. Houdini is Intel's proprietary
+binary; its source repository ships it without a license file or redistribution terms, so it is never put in
+git and stays in the local-only folder, like libndk_translation.
+
 ## Google services
 
 The public build has microG (GmsCore, GsfProxy, FakeStore) and F-Droid from
@@ -1580,6 +1597,7 @@ license (see Credits).
   - [iptsd](https://github.com/linux-surface/iptsd): the touch screen and pen daemon (all its touch processing), built for Android from our fork [mateusseiboth/iptsd](https://github.com/mateusseiboth/iptsd), whose port is by Mateus Seiboth (me).
 - [broadcom-wl-linux-mainline](https://github.com/joanbm/broadcom-wl-linux-mainline) by joanbm: the patches that keep Broadcom's `wl` (broadcom-sta, 6.30.223.271) building on current kernels, used from our fork [mateusseiboth/broadcom-wl-linux-mainline](https://github.com/mateusseiboth/broadcom-wl-linux-mainline) (the PCI ids and `wlan0`). The driver and its binary are Broadcom's, under Broadcom's license.
 - [SamsungGalaxyBook12](https://github.com/Teetoow/SamsungGalaxyBook12) by Teetoow (Aurelien Croc, AP2C, GPL-2.0): the OLED brightness tool and the ALC298 amplifier sequence of the Samsung Galaxy Book 12, used from our fork [mateusseiboth/SamsungGalaxyBook12](https://github.com/mateusseiboth/SamsungGalaxyBook12) (the brightness tool, built for Android) and ported to a kernel fixup (`kernel/patches/0026`); the sequence was worked out in [Launchpad bug 1851518](https://bugs.launchpad.net/ubuntu/+source/alsa-driver/+bug/1851518).
+- [Arm-NativeBridge](https://github.com/SGNight/Arm-NativeBridge) by SGNight: the Intel Houdini 14 files for 32-bit ARM apps (from supremegamers' `vendor_intel_proprietary_houdini`). Houdini is Intel's proprietary binary, kept out of git.
 - [Mesa](https://mesa3d.org), [minigbm](https://chromium.googlesource.com/chromiumos/platform/minigbm) (ChromiumOS), [drm_hwcomposer](https://gitlab.freedesktop.org/drm/hwcomposer), [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware), the [Linux kernel](https://kernel.org) and [Fedora](https://fedoraproject.org)'s kernel configuration, used as the base of `kernel/fedora-7.2.config`.
 
 Thanks to everyone behind these projects. Files taken from them keep their original licenses and copyright notices.
