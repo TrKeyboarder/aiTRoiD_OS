@@ -899,6 +899,7 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | HP 14s (14s-cf3062tu) | ✅ | ✅ | · | · | · | · | 🔧 | 🔧 | · | ⚠️ | · | · | · | · | [PcDiagnostics#1](https://github.com/mateusseiboth/android_packages_apps_PcDiagnostics/issues/1) |
 | HP Chromebook x360 11 G2 EE (Celeron N4000, UHD 600) | ✅ | ✅ | ✅ | ✅ | · | ✅ | · | ✅ | ✅ | ⚠️ | · | ✅ | ✅ | · | [#84](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/84) |
 | HP Pavilion x360 14-dh0 (UHD 620) | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#80](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/80) |
+| HP EliteDesk 800 G2 TWR desktop (i5-6500, HD 530, Ethernet) | ✅ | ✅ | · | · | · | ✅ | · | · | n/a | · | n/a | · | n/a | · | [#221](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/221) |
 | Lenovo IdeaPad (Ryzen 7 5700U) | ✅ | ✅ | 🔧 | ✅ | ✅ | · | · | ❌ | · | · | · | · | · | · | · |
 | Lenovo E73z (4th gen Core i5) | ✅ | ✅ | · | ✅ | ✅ | · | · | ❌ | · | · | · | · | · | · | [#9](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/9) |
 | Lenovo ThinkPad E15 Gen 4 (Intel) | ✅ | ✅ | · | ❌ | · | · | · | · | · | · | · | · | · | · | [#2](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/2) |
