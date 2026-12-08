@@ -1258,6 +1258,12 @@ Two more options sit next to it in Settings > System:
   button, and the button has its own icon (three dots and a magnifier, `ic_taskbar_all_apps_start`, tinted with the
   theme, scaled up to fill the pill). In the notification center the Clear all button works in both bar layouts: on a wide screen
   the notification stack is never made untouchable when Quick Settings opens with it. A change in the width of the status contents lays the icons out again, it does not recreate the taskbar.
+- **Dock mode** (`pc_bar_dock`, 0 when unset, two bars and Single bar, not the classic layout): the taskbar floats
+  10 dp above the screen edge, centered and as wide as what it holds, and grows or shrinks with every app, status
+  icon or badge. In the Single bar the dock holds the apps, the status area and Back, Home and Overview at its right
+  end, with a line between them; with two bars it holds the apps, then the buttons. The launcher centers the group around the status
+  width SystemUI reports (`pc_status_width_px`) and says where the status area ends (`Settings.System`
+  `pc_dock_status_end_px`); the status window moves there.
 - **Media player on the bar** (`pc_media_chip`, 1 when unset): off hides the media chip and its popup.
 - **Auto hide the bars** (`pc_bar_autohide`, 0 when unset, two bars and Single bar): the taskbar, and the top bar
   of the two bars layout, hide, and apps (maximized and fullscreen windows too) use the whole screen. Each bar
@@ -1267,6 +1273,22 @@ Two more options sit next to it in Settings > System:
   without pushing them. It hides 0.6 s after the pointer leaves, or 4 s after a touch, and stays while a popup,
   a drag or the app list is open. In the Single bar, SystemUI's status window follows the taskbar through
   `Settings.System` `pc_bar_revealed`. Same screen as the layout (Settings > System > Taskbar).
+
+**Look of the bars.** Solid surfaces in the theme's colors (light or dark with the system), no translucency and no
+blur. The Single bar floats 10 dp above the bottom edge, 10 dp from the sides, 56 dp tall with 16 dp corners and a
+short shadow: Back, Home and Overview in one pill at the left; the Start button (`ic_taskbar_all_apps_start`, as big
+as an app icon) and the apps at the center (30 dp icons in 46 dp buttons, the 3 buttons too, all on one center line:
+an open app has a short grey mark, the focused one a tile and a long mark in the accent color); the status icons in a
+pill, the time over the date and the notifications button with a count badge at the right. With two bars the top bar
+is solid, its items where they were (the status icons in a pill), and the taskbar (52 dp, edge to edge) has the apps
+at the center and the buttons at the right. The classic layout is 50 dp, edge to edge.
+
+Changing the layout restarts SystemUI, and the window manager removes the desks (root tasks of the shell) with the
+process. Before it ends, SystemUI moves the open windows out of the desks (`PcSingleBarRestartStartable`), and the
+new shell puts them back on its desk (`DesktopTasksController.adoptParkedDesktopTasks`): the apps stay open and the
+taskbar brings them up with one click. The sizes and colors live in
+Launcher3's `taskbar/pc/PcBar.kt` and SystemUI's `desktop/PcBarSettings.kt` and `PcBarColors.kt`; the taskbar
+reserves the bar and its gap (`DisplayLayout` uses the same height for the desktop's maximize bounds).
 
 SystemUI and the taskbar read the setting when they start. On a change SystemUI ends its process (the
 system starts it again) and the taskbar is recreated, so the switch is live after a moment.
