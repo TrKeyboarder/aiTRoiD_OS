@@ -986,6 +986,13 @@ Notes:
 - **VMware**: the screen stays black up to 20261128-1800. The fixes were checked by their author on a patched ISO,
   with mouse and keyboard, and are in 20261130-0804, which also switches VMMouse to a relative mouse, so the
   `.vmx` needs no change. VirtualBox's VMSVGA uses the same driver (vmwgfx and svga).
+- **Hyper-V** (#202, Generation 1 and 2): `kernel/config.d/hyperv.config` builds in VMBus, the SCSI storage driver
+  (the DVD of a Generation 2 VM is a VMBus SCSI disk, so `pc-init` finds the ISO), the network, keyboard and mouse
+  drivers, the heartbeat/shutdown/time services, the memory balloon, vsock and `hyperv_drm` (the display; the old
+  `hyperv_fb` no longer exists in the kernel). The VM has no GPU and `hyperv_drm` is a plain KMS device without 3D:
+  Mesa's GBM then falls back to its software renderer (softpipe, `kms_swrast`), so the system is slow but should
+  draw. Generation 2 also needs Secure Boot off or the "Microsoft UEFI Certificate Authority" template. Not tested
+  on Hyper-V yet; waiting for a report.
 - **QEMU/KVM**: our own test VM. Video can freeze the screen with virgl. Without KVM, or with a CPU model
   without SSE4.2, the kernel panics at the start of Android. `iso/run_vm.sh --tablet` or
   `--virtio-tablet` starts it with an absolute pointing device that works as a touch screen (the fix is
