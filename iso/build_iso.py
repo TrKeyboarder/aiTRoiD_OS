@@ -24,13 +24,16 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOP = HERE.parents[3]
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / 'secureboot'))
+from grub_theme import FONT_FAMILY, THEME_DIR, write_theme  # noqa: E402
 from secureboot import (HELP_NAME, HELP_TEXT, ISO_ESP_FILES, LIVE_FOLDER_FILES,  # noqa: E402
                         esp_image_bytes, find_revoked, parse_sbat_level, require_keys, require_shim, sbat_csv,
                         sbsign_args, sbverify_args)
@@ -43,13 +46,26 @@ VOLUME_ID = 'LINEAGE_PC'
 # (written by pc-installd) and must read every file system an install folder may live on. Under Secure
 # Boot GRUB loads no module from disk, so every command its menus use is built in.
 INSTALL_GRUB_PREFIX = '/EFI/LineageOS'
-INSTALL_GRUB_MODULES = ('part_gpt', 'part_msdos', 'fat', 'ext2', 'f2fs', 'btrfs', 'ntfs', 'exfat', 'iso9660',
+BASE_GRUB_MODULES = ('part_gpt', 'part_msdos', 'fat', 'ext2', 'f2fs', 'btrfs', 'ntfs', 'exfat', 'iso9660',
                         'search', 'search_fs_file', 'search_fs_uuid', 'normal', 'linux', 'configfile', 'echo',
                         'test', 'all_video', 'efi_gop', 'gfxterm', 'font', 'gzio', 'xzio', 'zstd', 'reboot',
                         'halt', 'chain', 'efifwsetup', 'loadenv')
-# The live ISO's GRUB for UEFI: the same, plus cat for the Secure Boot help entry.
+# The installed GRUB also carries the menu's fonts in a memdisk (a tar built into the image): Secure Boot refuses a
+# font read from the disk, but the image is signed, so what is inside it loads (#203).
+INSTALL_GRUB_MODULES = BASE_GRUB_MODULES + ('memdisk', 'tar', 'gfxmenu', 'png')
+# The live ISO's GRUB for UEFI: the same without the fonts, plus cat for the Secure Boot help entry.
 ISO_GRUB_PREFIX = '/boot/grub'
-ISO_GRUB_MODULES = INSTALL_GRUB_MODULES + ('cat', 'search_label')
+ISO_GRUB_MODULES = BASE_GRUB_MODULES + ('cat', 'search_label')
+
+# The menu's text sizes in pixels (pc-installd's GRUB_FONT_SIZES, installd/src/bootfiles.c), made from a font in
+# this tree. Only these ranges: Basic Latin and Latin-1 up to Latin Extended-B keep each file small. The member
+# names in the memdisk, fonts/pc-<px>.pf2, are also how pc-installd tells that a GRUB on the ESP has them.
+GRUB_FONT_SIZES = (16, 24, 32, 40)
+GRUB_FONT_RANGES = '0x20-0x7e,0xa0-0x24f'
+GRUB_FONT_SOURCE = Path('external/roboto-fonts/RobotoStatic-Regular.ttf')
+GRUB_FONT_DIR = 'fonts'
+# The capybara of the theme (grub_theme.py): the boot screen's art.
+GRUB_THEME_LOGO = Path('device/pc/pc_x86_64/bootlog/logo.png')
 
 # The installed system's GRUB for BIOS: pc-installd writes boot.img to sector 0 and core.img before the
 # first partition. core.img only finds /pc-grub/grub.cfg (the menu pc-installd keeps) and loads every other
@@ -118,9 +134,58 @@ def live_id_file(folder):
     return f'{folder}/install-{LIVE_ID}.id'
 
 
-def grub_mkimage_args(out, sbat):
-    return ['grub2-mkimage', '-O', 'x86_64-efi', '--sbat', str(sbat), '-p', INSTALL_GRUB_PREFIX, '-o', str(out),
-            *INSTALL_GRUB_MODULES]
+# With a memdisk, GRUB takes (memdisk) as its root and (memdisk)/boot/grub as its prefix, whatever -p says, and
+# never reads the ESP's menu. This embedded config finds our folder on the disks first.
+INSTALL_GRUB_EARLY = f"""search --no-floppy --file --set=root {INSTALL_GRUB_PREFIX}/grub.cfg
+set prefix=($root){INSTALL_GRUB_PREFIX}
+"""
+
+
+def write_install_early_cfg(work):
+    early = Path(work) / 'install-early.cfg'
+    early.write_text(INSTALL_GRUB_EARLY)
+    return early
+
+
+def grub_mkimage_args(out, sbat, memdisk=None, early=None):
+    memory = ['-m', str(memdisk)] if memdisk else []
+    config = ['-c', str(early)] if early else []
+    return ['grub2-mkimage', '-O', 'x86_64-efi', '--sbat', str(sbat), '-p', INSTALL_GRUB_PREFIX, *memory, *config,
+            '-o', str(out), *INSTALL_GRUB_MODULES]
+
+
+def grub_font_name(size):
+    return f'{GRUB_FONT_DIR}/pc-{size}.pf2'
+
+
+def grub_mkfont_args(out, size, source):
+    return ['grub2-mkfont', '-s', str(size), '-r', GRUB_FONT_RANGES, '-n', FONT_FAMILY, '-o', str(out),
+            str(source)]
+
+
+def build_font_memdisk(work, source=None, logo=None):
+    """menu.tar for grub2-mkimage -m: the pf2 files of GRUB_FONT_SIZES as fonts/pc-<px>.pf2 and the theme
+    (theme/pc-<px>.txt, its pictures and icons: grub_theme.py)."""
+    source = source or TOP / GRUB_FONT_SOURCE
+    logo = logo or TOP / GRUB_THEME_LOGO
+    for need in (source, logo):
+        if not need.exists():
+            raise SystemExit(f'missing {need}: the startup menu needs it')
+    staged = work / 'memdisk'
+    (staged / GRUB_FONT_DIR).mkdir(parents=True)
+    for size in GRUB_FONT_SIZES:
+        subprocess.run(grub_mkfont_args(staged / grub_font_name(size), size, source), check=True, capture_output=True)
+    write_theme(staged / THEME_DIR, logo, GRUB_FONT_SIZES)
+    out = work / 'menu.tar'
+    with tarfile.open(out, 'w', format=tarfile.USTAR_FORMAT) as tar:
+        for path in sorted(p for p in staged.rglob('*') if p.is_file()):
+            info = tar.gettarinfo(str(path), arcname=str(path.relative_to(staged)))
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            with open(path, 'rb') as f:
+                tar.addfile(info, f)
+    shutil.rmtree(staged)
+    return out
 
 
 # ---- the live ISO's own GRUB ---------------------------------------------------------------------------
@@ -228,15 +293,23 @@ def sign(keys, src, out):
     subprocess.run(sbverify_args(keys, out), check=True, capture_output=True)
 
 
+def build_install_grub(keys, shim, out, work):
+    """The installed system's GRUB, with its fonts, SBAT and signed (also what an update carries)."""
+    sbat = work / 'sbat.csv'
+    write_sbat(sbat, shim, work)
+    subprocess.run(grub_mkimage_args(work / 'install-grub.efi', sbat, build_font_memdisk(work),
+                                     write_install_early_cfg(work)), check=True)
+    sign(keys, work / 'install-grub.efi', out)
+
+
 def build_signed_grubs(keys, shim, tree, work, uuid):
     """The installer's GRUB in the live folder and the ISO's own GRUB, both with SBAT and signed."""
     sbat = work / 'sbat.csv'
     write_sbat(sbat, shim, work)
     early = work / 'iso-early.cfg'
     early.write_text(iso_grub_early_cfg(uuid))
-    subprocess.run(grub_mkimage_args(work / 'install-grub.efi', sbat), check=True)
     subprocess.run(iso_grub_mkimage_args(work / 'iso-grub.efi', sbat, early), check=True)
-    sign(keys, work / 'install-grub.efi', tree / FOLDER / 'grubx64.efi')
+    build_install_grub(keys, shim, tree / FOLDER / 'grubx64.efi', work)
     sign(keys, work / 'iso-grub.efi', work / 'iso-grubx64.efi')
     return work / 'iso-grubx64.efi'
 

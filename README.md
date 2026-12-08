@@ -201,6 +201,14 @@ enrollment (as `mokutil --import` does), so the next start only asks to confirm 
 The signed GRUB has every command the menu uses built in (`INSTALL_GRUB_MODULES` in `iso/build_iso.py`), `loadenv`
 included: "Remember the last choice" in the startup menu calls `load_env`/`save_env` on a 1024-byte `grubenv` next
 to `grub.cfg`. Without that module GRUB printed an error at every start (Secure Boot loads no module from disk).
+Updates never replaced the GRUB on the ESP, so installs from before it kept one without `loadenv`: an update made
+with `make_update.py --bootloader` carries shim, MokManager and the freshly signed GRUB, and pc-installd refreshes the
+ESP from it (docs/UPDATES.md, "The loaders on the ESP"). Installers up to 20261208-0310 refuse such a package.
+The signed GRUB also carries the menu's fonts (`fonts/pc-16|24|32|40.pf2`, from Roboto, `external/roboto-fonts`, a proportional face that renders cleaner in 1-bit pf2 than the thin mono one) and a
+gfxmenu theme with the capybara (`theme/`, `iso/grub_theme.py`) in a memdisk built into the image, since Secure Boot
+refuses fonts read from the disk; pc-installd picks the size from the panel. gfxmenu lists entries in one column
+(no horizontal layout without patching GRUB), so the theme is a vertical list with icons and the mascot beside it.
+`iso/test_grub_menu.py` boots that GRUB (unsigned, Secure Boot off) in QEMU+OVMF to look at the menu.
 pc-installd keeps `grubenv` only where GRUB can write it in place (ext4 and the ESP's vfat); on f2fs, btrfs, ntfs,
 exfat and the like the menu has no `save_env` and the startup menu page says remembering is unavailable.
 

@@ -41,10 +41,17 @@ A POSIX ustar tar. Members, in this order:
     {"name": "system.img.zst", "role": "system", "size": 0, "sha256": "...",
      "image_size": 0, "image_sha256": "..."},             // update: zstd of the raw ext4 system.img
     {"name": "overlay.img.zst", "role": "overlay", "size": 0, "sha256": "...",
-     "image_size": 0, "image_sha256": "..."}               // patch: zstd of an ext4 image
+     "image_size": 0, "image_sha256": "..."},              // patch: zstd of an ext4 image
+    {"name": "bootloader.tar", "role": "bootloader", "size": 0, "sha256": "..."}
+                                                           // optional, update or patch: the ESP's loaders
   ]
 }
 ```
+
+The `bootloader` member is a ustar of exactly `shimx64.efi`, `mmx64.efi`, `grubx64.efi` and
+`ENROLL_THIS_KEY_IN_MOKMANAGER.der` (`make_update.py ... --bootloader`, last in the list). Installers up to
+20261208-0310 do not know the role and refuse the package as `bad_package`, so a package with it is only for installs
+whose installer has it (see "The loaders on the ESP").
 
 `size`/`sha256` describe the member as stored in the tar; `image_size`/`image_sha256` the decompressed
 image (system or overlay). An update has exactly kernel, initrd and system; a patch has an overlay and/or a kernel
@@ -73,12 +80,37 @@ when it has microG's GmsCore without it, `none` otherwise. An update of another 
 | `update-locale` | pc-installd (update) | the app's language (`pt-BR`, `en`...) for the boot screen |
 | `system.old.img` / `system.old/` | pc-init | the previous system, after the boot that applied an update |
 | `kernel.old`, `initrd.old.img` | pc-installd | the kernel/initrd before the last update or kernel patch |
+| `boot/` | pc-installd (update, patch) | the last `bootloader` member kept as it came (shim, MokManager, GRUB, `.der`; only the latest copy), so "Reinstall startup menu" can put the loaders back |
 | `patches/NAME.img` | pc-installd (patch) | a patch's overlay image |
 | `patches/NAME.json` | pc-installd (patch) | that patch's manifest, plus `"replaced_kernel"`/`"replaced_initrd"` |
 
 pc-init lays `patches/*.img` (name order, the first on top) over the add-ons and the system. On the boot
 after an update it shows the update screen while it renames `system.new*` into place (`pc_init.c`,
 `apply_staged_update`).
+
+## The loaders on the ESP
+
+Updates replace the system, never the GRUB on the ESP, so an install keeps the GRUB it was made with (an old one has
+no `loadenv`, no fonts, no theme: #200, #203). A package with the `bootloader` member makes pc-installd refresh
+`EFI/LineageOS` (and `EFI/BOOT` when it holds our loader) right after the update is committed, on every ESP with our
+menu:
+
+1. nothing is touched unless `EFI/LineageOS` has our `grubx64.efi` and `.der`; other systems' files are never read or
+   written;
+2. the member's `.der` must equal the one on the ESP (the key enrolled in the firmware): another key leaves the ESP as
+   it is, because that GRUB would not start;
+3. shim, MokManager and GRUB must be x86-64 PE files with a certificate table;
+4. each file that differs is written to `NAME.tmp`, read back, renamed over the old one; the old one is kept in
+   `EFI/LineageOS/backup/` (`BOOT-` prefix for EFI/BOOT); a failure puts every replaced file back;
+5. `grub.cfg` is rebuilt afterwards from what the GRUB can do, read from its binary: `save_env` (remember the last
+   choice), `fonts/pc-<px>.pf2` (text size) and `theme/icons/lineage.png` (theme).
+
+The result is `loaders=` in the final `OK` of `APPLY_PACKAGE`; the update stands whatever it is.
+
+Rolling it out: a package with the member is refused by the installers up to 20261208-0310. First a package that
+those installers accept (an update without `--bootloader`, or a patch made for 0310 whose overlay brings the new
+`pc-installd` and PcInstaller), then the packages with `--bootloader`. A fresh install from an ISO already has the new
+GRUB: the installer copies it from the live folder.
 
 ## The protocol (app <-> pc-installd)
 
@@ -89,8 +121,8 @@ line (`LocalSocket.setFileDescriptorsForSend`). Only on an installed system (not
 
 | Command | Fields | Reply |
 | --- | --- | --- |
-| `PACKAGE_INFO` (+fd) | | `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel=0/1 initrd=0/1 system=0/1 overlay=0/1 size=` |
-| `APPLY_PACKAGE` (+fd) | `locale=` | progress lines as `INSTALL` sends them, then `OK reboot=1` |
+| `PACKAGE_INFO` (+fd) | | `OK type= version= name= description= flavor= build= current_build= current_flavor= kernel=0/1 initrd=0/1 system=0/1 overlay=0/1 bootloader=0/1 size=` |
+| `APPLY_PACKAGE` (+fd) | `locale=` | progress lines as `INSTALL` sends them, then `OK reboot=1` (+ `loaders=` when the package carried the `bootloader` member) |
 | `PATCHES` | | one `PATCH name= version= description= kernel=0/1 initrd=0/1` line each, then `OK` |
 | `REMOVE_PATCH` | `name=` | `OK reboot=1` (restores `kernel.old`/`initrd.old.img` when that patch replaced them) |
 

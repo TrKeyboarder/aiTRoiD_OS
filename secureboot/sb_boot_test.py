@@ -22,7 +22,8 @@ from pathlib import Path
 from qemu_driver import OVMF_VARS, Machine
 from secureboot import ENROLL_NAME
 
-# GRUB's menu (build_iso.py): three boot entries, the third with the serial console, then the help entry.
+# GRUB's menu (build_iso.py): LineageOS, persistent, safe graphics, NVIDIA, MacBook Intel GPU, the serial
+# console debug entry (the sixth), adb debug, then the help entry.
 # SeaBIOS and GRUB for BIOS draw on the screen only, so the test cannot see the menu: it presses Down until
 # GRUB must be up (the menu stops at the last entry), then Up once.
 BIOS_MENU_WAIT = 12
@@ -56,11 +57,11 @@ def enroll_key(iso, vars_file, work):
 
 def choose_debug_entry_uefi(m):
     m.wait_for(r'LineageOS \(debug', 90)
-    m.keys('down', 'down', 'ret')
+    m.keys(*['down'] * 5, 'ret')
 
 
 def choose_debug_entry_bios(m):
-    m.keys(*['down'] * int(BIOS_MENU_WAIT / 0.6), 'up', 'ret')
+    m.keys(*['down'] * int(BIOS_MENU_WAIT / 0.6), 'up', 'up', 'ret')
 
 
 def boot_kernel(iso, vars_file, work, name, as_cdrom, expect):
