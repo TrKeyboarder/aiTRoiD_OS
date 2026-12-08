@@ -119,12 +119,40 @@ void DeviceTuning::addSataHosts(std::vector<Knob>& knobs) {
     }
 }
 
-// Every PCI device, GPUs and USB controllers included: a driver without runtime PM support just
+// PCI classes that keep running while the PC sleeps with S3 (pc-wakeup.sh selects it when the firmware
+// offers it): S3 needs no device in D3, and what sleeps at runtime only risks the wake path. The bridges
+// carry every device behind them, the power button's and keyboard's path included (a PC whose bridges
+// slept stopped waking from the power button after a while); the signal processing controllers (class
+// 0x1180, the LPSS I2C and SPI hosts) are what ACPI methods reach the embedded controller's neighbours
+// through (a Galaxy Book 12 kept "charging" without charging after a replug); the SMBus host and the PMC
+// (0x0c05, 0x0580) are of the same kind. With s2idle every one of them goes to D3: S0ix needs it.
+static constexpr std::array<const char*, 4> kAwakePciClasses = {"0x06", "0x1180", "0x0c05", "0x0580"};
+// A USB controller that sleeps must still be able to wake the PC for the keyboard behind it.
+static constexpr char kUsbControllerClass[] = "0x0c03";
+
+static bool isSleepingWithS3() {
+    return readValue("/sys/power/mem_sleep").find("[deep]") != std::string::npos;
+}
+
+static bool isAwakePciClass(const std::string& pciClass) {
+    for (const char* each : kAwakePciClasses) {
+        if (pciClass.rfind(each, 0) == 0) return true;
+    }
+    return false;
+}
+
+// Every other PCI device, GPUs and USB controllers included: a driver without runtime PM support just
 // ignores auto. If a machine loses USB devices on battery, the USB controllers (class 0x0c03) are
 // the first ones to leave out here.
 void DeviceTuning::addPciDevices(std::vector<Knob>& knobs) {
     for (const std::string& device : listDir(kPciDevices)) {
-        knobs.push_back({std::string(kPciDevices) + "/" + device + "/power/control", {"auto"}, "on"});
+        const std::string base = std::string(kPciDevices) + "/" + device;
+        const std::string pciClass = readValue(base + "/class");
+        if (isSleepingWithS3() && isAwakePciClass(pciClass)) continue;
+        knobs.push_back({base + "/power/control", {"auto"}, "on"});
+        if (pciClass.rfind(kUsbControllerClass, 0) == 0) {
+            knobs.push_back({base + "/power/wakeup", {"enabled"}, "enabled"});
+        }
     }
 }
 
@@ -171,6 +199,7 @@ void DeviceTuning::suspendUnboundPci() {
         const std::string base = std::string(kPciDevices) + "/" + device;
         if (exists(base + "/driver")) continue;
         if (readValue(base + "/class").rfind("0x06", 0) == 0) continue;
+        if (isSleepingWithS3() && isAwakePciClass(readValue(base + "/class"))) continue;
         writeValue(base + "/power/control", "auto");
     }
 }

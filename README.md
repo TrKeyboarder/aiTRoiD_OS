@@ -837,8 +837,12 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     100 seconds. `pc-modemd --report` prints the log kept since the daemon started, without the test.
     The kernel side (`cdc_mbim`, `qmi_wwan`, `option`, `qcserial`, `wwan`, `cdc-wdm`) is already built as modules.
 - **Displays**: `drm_hwcomposer` opens every DRM card; the internal screen paces SurfaceFlinger on two screens.
-- **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads and wired network cards from waking a sleeping PC; a
-  closed laptop wakes only from the power button or lid. A closed lid keeps a docked laptop awake. A wake alarm
+- **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads, touch screens, IIO sensors and the sensor hub behind them
+  (light and proximity sensors woke a PC from S3 by themselves), USB devices that are not keyboards and wired network
+  cards from waking a sleeping PC; a closed laptop wakes only from the power button or lid.
+  `setprop persist.vendor.pc.mem_sleep s2idle` (next boot) keeps `s2idle` like the `androidboot.pc.mem_sleep=s2idle`
+  command line does. While the PC sleeps with S3, runtime PM leaves PCI bridges, LPSS, SMBus and the PMC awake
+  (`DeviceTuning`), and a USB controller that sleeps on battery keeps `power/wakeup` `enabled`. A closed lid keeps a docked laptop awake. A wake alarm
   (the lock screen's lock after timeout, a sync) wakes the PC without turning the screen on: the power button's
   `KEY_WAKEUP` after a resume goes out only when something else than the clock woke it (`kernel/patches/0016-*`).
   The Wacom touch screen of the Lenovo IdeaPad Flex 5 14ARE05 (056A:5218) is reset on resume, since it answered
