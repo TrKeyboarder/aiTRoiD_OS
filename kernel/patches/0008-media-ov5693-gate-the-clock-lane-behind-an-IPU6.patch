@@ -16,9 +16,19 @@ The register was found by the linux-surface project
 picks the sensor by OVTI5693, which these machines do not have.
 Reported in issue #19 of android_device_pc_x86_64.
 
+The bus also idles in LP-11 (bit 2), as in ov5640 (0x24), ov5647 and ov5648,
+and as in the Windows driver (0x2d). With bit 2 clear the lanes idle in
+LP-00 between packets (what the bit means in the OV5640 and OV5648), so the
+receiver sees no LP-11 stop state before the next start of transmission. With only the gate on the Surface Pro 9 (OVTI5693), only the
+first line of each frame arrived, the rest was 1023, and every frame logged
+"csi2-2 error: Frame sync error"; with neither bit it sees no frame at all
+("stream stop time out"), which is also what the linux-media sweep on that
+model found for every value without bit 5.
+Reported in issue #130 of android_device_pc_x86_64.
+
 --- a/drivers/media/i2c/ov5693.c
 +++ b/drivers/media/i2c/ov5693.c
-@@ -35,6 +35,11 @@
+@@ -35,6 +35,15 @@
  #define OV5693_STOP_STREAMING			0x00
  #define OV5693_SW_RESET				0x01
  
@@ -26,11 +36,15 @@ Reported in issue #19 of android_device_pc_x86_64.
 +#define OV5693_MIPI_CTRL00_REG			CCI_REG8(0x4800)
 +/* Gate the clock lane when there is no packet to transmit */
 +#define OV5693_MIPI_CTRL00_CLOCK_LANE_GATE	BIT(5)
++/* The bus idles in LP-11, not LP-00, when there is no packet */
++#define OV5693_MIPI_CTRL00_BUS_IDLE_LP11	BIT(2)
++#define OV5693_MIPI_CTRL00_NONCONTINUOUS	(OV5693_MIPI_CTRL00_CLOCK_LANE_GATE | \
++					 OV5693_MIPI_CTRL00_BUS_IDLE_LP11)
 +
  #define OV5693_REG_CHIP_ID			CCI_REG16(0x300a)
  /* Yes, this is right. The datasheet for the OV5693 gives its ID as 0x5690 */
  #define OV5693_CHIP_ID				0x5690
-@@ -144,6 +149,9 @@
+@@ -144,6 +153,9 @@
  	struct regulator_bulk_data supplies[OV5693_NUM_SUPPLIES];
  	struct clk *xvclk;
  
@@ -40,19 +54,19 @@ Reported in issue #19 of android_device_pc_x86_64.
  	struct ov5693_mode {
  		struct v4l2_rect crop;
  		struct v4l2_mbus_framefmt format;
-@@ -611,6 +619,11 @@
+@@ -611,6 +623,11 @@
  {
  	int ret = 0;
  
 +	if (enable && ov5693->clock_noncontinuous)
 +		cci_update_bits(ov5693->regmap, OV5693_MIPI_CTRL00_REG,
-+				OV5693_MIPI_CTRL00_CLOCK_LANE_GATE,
-+				OV5693_MIPI_CTRL00_CLOCK_LANE_GATE, &ret);
++				OV5693_MIPI_CTRL00_NONCONTINUOUS,
++				OV5693_MIPI_CTRL00_NONCONTINUOUS, &ret);
 +
  	cci_write(ov5693->regmap, OV5693_SW_STREAM_REG,
  		  enable ? OV5693_START_STREAMING : OV5693_STOP_STREAMING,
  		  &ret);
-@@ -1259,6 +1272,9 @@
+@@ -1259,6 +1276,9 @@
  		goto out_free_bus_cfg;
  	}
  
