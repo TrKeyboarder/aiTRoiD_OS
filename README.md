@@ -339,6 +339,15 @@ or password, as on a phone. Settings > Security shows "Encrypted".
   have): file contents and names are encrypted, sizes, timestamps and the directory layout are not. `/metadata` (the
   install folder's `metadata/`, with the boot logs), the system image and the boot files are not encrypted either.
   A CPU without AES instructions runs AES in software (slow); Adiantum is not selected.
+- **Updates and "previous system".** vold keeps the keys in `/data/unencrypted` and `/data/misc/vold`, wrapped by
+  KeyMint. An update with a newer security patch upgrades them to its patch level; AOSP's KeyMint then refuses them
+  to an older system, which would leave "previous system" unable to open the data. Our patch
+  `patches/system/keymaster` lets the software KeyMint use keys of a newer patch level as they are (it has no
+  rollback protection to keep). The check runs in the older system, so the previous system must itself be a build
+  with this patch.
+- **First start message.** pc-init cannot read file names in encrypted data, so it takes `/data/system_de/0`
+  (made by vold on the first start, in a folder that is never encrypted) as "started before" when
+  `/data/unencrypted` exists.
 - **What the protection is worth without a TEE.** Android ties each person's key to their credential through
   the synthetic password: the credential is stretched with scrypt and combined with a KeyMint key and a Gatekeeper
   handle. A phone has the keys and the guess counter in a secure processor; a PC here has none. KeyMint is AOSP's
@@ -1019,16 +1028,18 @@ Notes:
   sensors with auto-rotate (#128), s2idle with the ithc inputs excluded (#129) and the pen (pressure, eraser, priority over touch) work. Once, on
   the first boot of 20261204-1506, `surface_serial_hub` failed with `failed to setup IRQ` and the keyboard, touchpad and battery were
   missing until a rebind (not seen again). With iptsd's defaults the finger dropped out every few mm; the reporter's config is now the
-  `surface-pro-9.conf` preset (`045E:0C52`, not tested yet). Camera, open: the rear OV13858 delivers real frames, the front OV5693 still
-  streams with a "Frame sync error" on every frame, the IR camera (SMO55F0) has no driver, and there is no camera HAL for the IPU6 (#19,
+  `surface-pro-9.conf` preset (`045E:0C52`, not tested yet). Camera, open: the rear OV13858 delivers real frames, the front OV5693
+  streamed with a "Frame sync error" on every frame and no frame at all with a continuous clock, the IR camera (SMO55F0) has no driver, and there is no camera HAL for the IPU6 (#19,
   #130). Battery health, temperature and a charge limit are not reported. `Nl80211Native` lists no 6 GHz channels (not tested further).
 - **Surface Pro 9**: its IPU6 loaded, but the camera sensors (front OV5693 as `OVTI5693`, rear OV13858 as
   `OVTID858`) were not in ipu-bridge's list, so no sensor was connected. `kernel/patches/0020` to `0022` add the
   ids, the GPIO type 0x08 power rail of its INT3472 and the OV13858's own power-up, after the linux-surface
   Surface Pro 9 camera change (#130, not tested yet). This only makes the sensors appear as V4L2 subdevices; the
   cameras still need a libcamera HAL (#19). The rear OV13858 streams cleanly. The front OV5693 streamed with a
-  "Frame sync error" on every frame (only the first line arrived) while its clock lane was gated; `0025` leaves the
-  gate off for `OVTI5693` (it stays for `INT33BE`), not tested yet.
+  "Frame sync error" on every frame (only the first line arrived) while its clock lane was gated, and with a
+  continuous clock no frame arrived ("stream stop time out"). The continuous clock is gone again; `0008` now gates
+  the clock lane and keeps the bus in LP-11 between packets (`0x4800` = `0x24`, as ov5640 and the Windows driver's
+  `0x2d`), not tested yet.
 - **Surface Laptop Go 2**: multi-touch, the hotkeys, the lid, sound and the camera work, and the battery lasts well.
   Videos play well in the YouTube app, the browser and from files. In Call of Duty Mobile the touch screen counts as an external
   controller (touch works, its on-screen controls hide), and the game stutters for about a minute when the CPU

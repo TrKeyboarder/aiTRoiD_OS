@@ -395,8 +395,14 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     PcNetwork
 
-# ARM (arm64) apps through Google's libndk_translation native bridge. Proprietary, so it lives in the
-# local vendor/pc-ndk-local (never pushed): builds without it simply have no ARM translation.
+# CapivaConnect (packages/apps/CapivaConnect): the phone link with the CapivaConnect phone app (KDE Connect
+# protocol), and the phone panel of the status bar. Off until switched on in Settings > Connected devices.
+PRODUCT_PACKAGES += \
+    CapivaConnect
+
+# ARM apps: arm64 through Google's libndk_translation, 32-bit ARM through Intel Houdini (its houdini/ folder,
+# which ndk_translation.mk requires). Proprietary, so they live in the local vendor/pc-ndk-local (never pushed):
+# builds without it simply have no ARM translation.
 $(call inherit-product-if-exists, vendor/pc-ndk-local/ndk_translation.mk)
 
 # CapivaRDP, the RDP client (br.com.capivapp.rdpclient), in both editions. Gradle and NDK build, so it comes as
