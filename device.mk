@@ -366,6 +366,24 @@ PRODUCT_PACKAGES += \
     PcDisks \
     PcRemote
 
+# What differs between the editions in one system image (editions/): the image editor and the file manager's
+# quick viewer are PcViewer on microG and Google's Viewer on the Google apps edition, through two pairs of
+# overlays in /system/overlay switched by its config.xml (the Google apps edition puts
+# overlay-config-google.xml there, addons/make_addon.py). pc-google-apps.xml adds the defaults
+# Googlebook's own preferred-apps file leaves to a choice; it sets nothing where Google's apps are missing.
+# PcPreferredApps applies the preferred-apps files to people set up before an update brought them, where
+# Android would otherwise ask which app to use.
+PRODUCT_PACKAGES += \
+    PcViewerFrameworkOverlay \
+    PcViewerDocumentsUIOverlay \
+    PcGoogleViewerFrameworkOverlay \
+    PcGoogleViewerDocumentsUIOverlay \
+    PcPreferredApps
+
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/editions/overlay-config.xml:$(TARGET_COPY_OUT_SYSTEM)/overlay/config/config.xml \
+    device/pc/pc_x86_64/editions/preferred-apps-pc-google.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/preferred-apps/pc-google-apps.xml
+
 # Ad blocking (packages/apps/PcAdBlock: block lists the person adds, hosts file bound over /system/etc/hosts)
 # and root access (packages/apps/PcRoot: the root manager, pc-rootd and su; off until switched on in
 # Settings > System > Root access). Their interface is in Settings.

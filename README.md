@@ -87,6 +87,7 @@ two that live outside the Android tree).
 | [PcPrint](https://github.com/mateusseiboth/android_packages_apps_PcPrint) | **Printers and scanners**: prints to network and USB printers without drivers, scans with eSCL scanners. |
 | [PcDisks](https://github.com/mateusseiboth/android_packages_apps_PcDisks) | **Disks**: partitions, mounting, formatting, labels and disk health. |
 | [PcNetwork](https://github.com/mateusseiboth/android_packages_apps_PcNetwork) | **Network manager**: per app, block Wi-Fi, mobile data, Ethernet, VPN, everything or the background, limit download and upload, and watch which domains each app connects to (blocking one for an app or for all). Reached from Settings > Network & internet and each app's info page. |
+| [CapivaConnect](https://github.com/mateusseiboth/android_packages_apps_CapivaConnect) | **CapivaConnect**, the link with your phone (the CapivaConnect phone app, KDE Connect protocol): the phone panel in the status bar with battery, signal, what plays, recent photos, notifications with reply and calls, plus files, links and clipboard both ways. Off until switched on in Settings > Connected devices, where a QR code leads to the phone app. |
 | [PcRemote](https://github.com/mateusseiboth/android_packages_apps_PcRemote) | **Remote desktop**: lets another computer connect to this one by RDP, switched on in Settings. |
 | [PcAdBlock](https://github.com/mateusseiboth/android_packages_apps_PcAdBlock) | **Ad blocking** for every app, from block lists you add by URL (Settings > Network & internet). |
 | [PcRoot](https://github.com/mateusseiboth/android_packages_apps_PcRoot) | **Root access**, off by default: `su`, the root service and a root manager (Settings > System > Root access). |
@@ -1432,6 +1433,27 @@ image like the other Google apps, and leaves our Chromium out.
 It also takes Google's desktop Camera (`com.google.android.desktop.camera`, `AL_Camera.apk`) from that image and leaves
 Aperture out (#204); the microG edition keeps Aperture. Aperture does not rebind the camera for a preference change that
 arrives before its first camera configuration (`patches/packages/apps/Aperture`).
+The Googlebook's other own apps replace ours there too (#204, `GOOGLEBOOK_APPS` in `addons/make_addon.py`): Text
+for PcTextEditor, Calculator for ExactCalculator, Clock for DeskClock, Calendar for Etar, Photos for Glimpse, and
+Viewer (`com.google.android.desktop.backpack.client`) for PcViewer and Camelot; the framework overlays of Glimpse
+and Aperture go with their apps. The microG edition keeps the open apps.
+
+Android never asks which app to use there. Calendar, calculator, clock and gallery have one app each. For files,
+the Googlebook's `preferred-apps/google-desktop.xml` makes Viewer the default for images, video, audio and PDF and
+Text for text files; `editions/preferred-apps-pc-google.xml` (installed in every edition as
+`/product/etc/preferred-apps/pc-google-apps.xml`, it sets nothing where Google's apps are missing) adds Viewer for
+editing images and Calendar for calendar files. Android applies these files only when a person is set up:
+`PcPreferredApps` (`editions/PcPreferredApps`, platform signed) applies them at the first start after an update
+that changes them, for the people set up before, and only where Android would otherwise ask, so a choice a person
+made stays.
+
+The share sheet's image editor and the file manager's quick viewer depend on the edition: two pairs of overlays in
+`/system/overlay` (`editions/PcViewer*Overlay` and `editions/PcGoogleViewer*Overlay`) are switched by
+`/system/overlay/config/config.xml`. The build installs `editions/overlay-config.xml` (PcViewer on); the Google
+apps edition puts `editions/overlay-config-google.xml` in its place (`EDITION_FILES` in `addons/make_addon.py`),
+which turns Google's Viewer on. Every overlay a config names must be in `/system/overlay`, or zygote stops the
+boot, and an overlay added there later is off unless a config names it. Launcher3's default workspaces have the
+clock widget twice in the same place, Google's Clock and AOSP's: only the installed one is added.
 
 `DIR` holds `product/` and `system_ext/` of an Android 17 x86_64 Google image you own. Google's apps
 may not be redistributed: keep that zip to yourself.
