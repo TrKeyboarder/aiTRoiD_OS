@@ -755,20 +755,20 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   permissive; it needs its own domain (network, `/metadata`, `/data/local/tmp`, the properties) before enforcing.
 - **Discrete GPU off when idle** (#189, `rootdir/pc-gpu-power.sh`, post-fs, before the composer opens the cards):
   - *MacBook with gmux* (apple-gmux, built in: `kernel/config.d/gmux.config`): the firmware leaves the panel mux on the
-    discrete Radeon when the system is not macOS, so i915 could not read the eDP link ("failed to retrieve link
-    info, disabling eDP"), the Radeon drove the screen at 50 to 60 C at idle, and amdgpu said "Runtime PM not
-    available" (no ACPI power resource: only gmux can cut the power). Kernel patch `0024` switches the mux and the
-    default VGA device to the Intel GPU in gmux's probe, before i915 and amdgpu load (as a module gmux loaded in a
-    race with i915). The script then waits for both GPUs and the internal panel on the Intel one, and writes `OFF`
-    to vga_switcheroo. No panel on the Intel GPU: it writes `DIS` (the Radeon takes the panel back) and the
-    system starts as before. Default on the MacBookPro11,5 only; `apple_gmux.igd=1` asks for it on another gmux
-    MacBook, `apple_gmux.igd=0` never. `vendor.pc.dgpu` says `off` or `back`; `pc.dgpu=on` on the kernel command
-    line (GRUB entry "LineageOS (MacBook: discrete GPU)", with `apple_gmux.igd=0`) leaves everything as the
-    firmware has it. **With the Radeon off, the ports wired to it (HDMI, Thunderbolt/DisplayPort) show nothing**:
-    use that entry, or `echo ON > /sys/kernel/debug/vgaswitcheroo/switch`, then `echo DIS > ...`, as root in the
-    Terminal, for an external screen. Check: `cat /sys/kernel/debug/vgaswitcheroo/switch` shows
-    `IGD:+:Pwr` and `DIS: :Off` (`DIS-Audio` `Off` or `DynOff`); `/sys/class/hwmon/*/name` `amdgpu` is gone or
-    reads cooler; `dmesg | grep -i gmux` has "switching the panel to the integrated GPU".
+    discrete Radeon when the system is not macOS, so i915 cannot read the eDP link ("failed to retrieve link
+    info, disabling eDP") and the Radeon drives the screen at 50 to 60 C at idle (no ACPI power resource: only gmux
+    can cut the power). Kernel patch `0024` can switch the mux and the default VGA device to the Intel GPU in
+    gmux's probe, but it is **off by default on every model**: version 20261207-1737 did it on the MacBookPro11,5
+    and the screen went black with the system never coming up (#189). The switch happens only with
+    `apple_gmux.igd=1` on the kernel command line (GRUB entry "LineageOS (MacBook: Intel GPU, experimental)").
+    Then the script waits for both GPUs and the internal panel on the Intel one, and writes `OFF` to
+    vga_switcheroo; no panel on the Intel GPU: it writes `DIS` and the Radeon takes the panel back. Without the
+    parameter the Radeon stays the active GPU and the script changes nothing here. `vendor.pc.dgpu` says `off` or
+    `back` when the switch ran; `pc.dgpu=on` on the kernel command line leaves everything as the firmware has it.
+    **With the Radeon off, the ports wired to it (HDMI, Thunderbolt/DisplayPort) show nothing**: write
+    `echo ON > /sys/kernel/debug/vgaswitcheroo/switch`, then `echo DIS > ...`, as root in the Terminal, for an
+    external screen. Check with `apple_gmux.igd=1`: `cat /sys/kernel/debug/vgaswitcheroo/switch` shows
+    `IGD:+:Pwr` and `DIS: :Off`; `dmesg | grep -i gmux` has "switching the panel to the integrated GPU".
   - *Any other AMD discrete GPU* that drives no screen and is not the boot GPU gets `power/control` `auto` (GPU,
     its audio function and the bridge above), so amdgpu or radeon runtime-suspends it while nothing uses it
     (D3cold where the board has `_PR3`). `/sys/bus/pci/devices/<addr>/power/runtime_status` shows `suspended`.

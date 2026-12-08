@@ -82,9 +82,9 @@ BOOT_ENTRIES = (
     # Laptops with an NVIDIA card next to the integrated GPU: NVIDIA is not supported yet, and with
     # nouveau on it the system could start on that card and keep restarting its graphics.
     ('LineageOS (NVIDIA)', f'pc.live=1 pc.id={LIVE_ID} nouveau.modeset=0 quiet'),
-    # MacBooks with a Radeon: the panel goes to the integrated GPU and the Radeon is switched off. If the screen
-    # stays dark, this entry keeps the firmware's choice (the Radeon drives the panel and stays on).
-    ('LineageOS (MacBook: discrete GPU)', f'pc.live=1 pc.id={LIVE_ID} apple_gmux.igd=0 pc.dgpu=on quiet'),
+    # Experimental, MacBooks with a Radeon: the panel goes to the integrated GPU and the Radeon is switched off.
+    # Off by default: on a MacBookPro11,5 it left the screen black (#189).
+    ('LineageOS (MacBook: Intel GPU, experimental)', f'pc.live=1 pc.id={LIVE_ID} apple_gmux.igd=1 quiet'),
     ('LineageOS (debug: serial console, kernel log)',
      f'pc.live=1 pc.id={LIVE_ID} loglevel=7 8250.nr_uarts=4 console=ttyS0,115200'),
     # A PC without serial port: adb over the network (TCP 5555) from boot, without Settings.

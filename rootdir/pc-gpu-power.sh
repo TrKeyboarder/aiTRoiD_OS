@@ -19,8 +19,10 @@ connected_on() {
     done
 }
 
-# A MacBook with gmux: its mux sends the panel to the integrated GPU (apple-gmux, kernel patch 0024) and the
-# Radeon can go. With the panel not on the integrated GPU the Radeon goes back to driving it and stays on.
+# A MacBook with gmux started with apple_gmux.igd=1: its mux sends the panel to the integrated GPU (apple-gmux,
+# kernel patch 0024) and the Radeon can go. Without that parameter (the default, as 20261207-1737 never booted
+# on a MacBookPro11,5) the Radeon stays the active GPU and nothing is switched. With the panel not on the
+# integrated GPU the Radeon goes back to driving it and stays on.
 power_off_gmux_gpu() {
     [ -r "$switch" ] || mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
     [ -r "$switch" ] || return 1
@@ -30,7 +32,7 @@ power_off_gmux_gpu() {
         [ -n "$igd" ] && [ "$discrete" -gt 0 ] && break
         sleep 1
     done
-    [ -n "$igd" ] || { log "the integrated GPU does not drive the screen: the discrete GPU stays on"; return 0; }
+    [ -n "$igd" ] || { log "the integrated GPU is not the active one: the discrete GPU stays on"; return 0; }
     for kind in eDP LVDS; do
         [ "$(connected_on $kind | head -n 1)" = "$igd" ] && panel=1
     done
