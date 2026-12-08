@@ -656,6 +656,8 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   and off when it unfolds, also when that happened while the PC was off. While it is on, the built-in keyboard,
   touchpad and pointing stick are disabled and hidden from apps (games such as Call of Duty Mobile then show
   their touch controls) and the on-screen keyboard shows; USB and Bluetooth keyboards and mice keep working.
+  A built-in device that carries the volume, brightness, power or sleep keys (a keyboard, or a touchpad or pointing stick
+  sharing its device node with the tablet's buttons) stays on, hidden from apps, and only those keys get through.
   Built-in means what Android calls internal: not on USB or Bluetooth, or an IDC file with `device.internal = 1`
   (the way to mark a laptop keyboard that sits on an internal USB bus). The device that reports the fold or the
   Apps also get the touchscreens without keyboard, d-pad and gamepad sources (a HID keyboard collection merged
