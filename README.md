@@ -693,6 +693,14 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     sends it again after a suspend. Below about 40 of 100 the panel flickers (Teetoow's note). It needs the fork in
     the tree; without it `device.mk` skips the tool.
   - Bluetooth: see below, the QCA6174 had no address of its own.
+- **Apple Cirrus CS4208 sound (MacBook Air 7,2)** ([#161](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/161),
+  ✅ confirmed): Apple's EFI writes the codec's subsystem id and pin layout at power-on, and the kernel tells a Mac
+  by that id. `pc-audio.sh` binds the controller again to make it card 0; the codec idled in between, was powered
+  down and came back with the chip's own values (`Subsystem Id: 0x10134208`, four speaker pins): no fixup, the
+  speaker amplifier (GPIO0) off, stereo and the microphone on unwired pins. `pc-audio.sh` now keeps the codecs
+  powered (`snd_hda_intel` `power_save` 0) from the probe until the cards are in place, then restores it. As a
+  second guard, `kernel/patches/0028` picks the fixup from DMI when the codec matched none: `mba6` on the MacBook
+  Air 6,x and 7,x, GPIO0 on any other Mac.
 - **QCA6174 Bluetooth address**: a QCA6174 whose NVM holds no address (Galaxy Book 12) answers `00:00:00:00:5A:AD`,
   the same on every such PC, and devices paired to it dropped and could not reconnect.
   `kernel/patches-on-surface/0002` (applied after the Surface series, which also changes `btusb.c`) gives it an

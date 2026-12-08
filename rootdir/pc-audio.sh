@@ -130,6 +130,22 @@ probe_again() {
     [ -n "$again" ] && log "probed again:$again" && wait_for_cards
 }
 
+# A codec that idles is powered down, and some firmware (Apple's EFI on a MacBookAir7,2's CS4208, #161) writes
+# the codec's subsystem id and pin setup only at power-on: powered down between the probe below and the move
+# to card 0, the codec came back with its factory values, the kernel applied no Mac fixup and the speaker
+# amplifier (GPIO0) stayed off. The codecs stay powered until the cards are in place.
+POWER_SAVE=/sys/module/snd_hda_intel/parameters/power_save
+
+keep_codecs_powered() {
+    [ -w "$POWER_SAVE" ] || return 0
+    saved_power_save=$(cat "$POWER_SAVE")
+    echo 0 > "$POWER_SAVE"
+}
+
+restore_power_save() {
+    [ -n "$saved_power_save" ] && echo "$saved_power_save" > "$POWER_SAVE"
+}
+
 # On a card with a DSP (SOF) the built-in microphones are their own capture PCM, named DMIC, and not the
 # headset's on device 0 that the audio HAL opens by default; Intel AVS makes them a card of their own,
 # named DMIC (#59). Hand the HAL that PCM (vendor.audio.mic.alsa, read each time a stream opens).
@@ -291,9 +307,10 @@ widen_vm_buffer
 apply_usb_quirks
 wait_for_dsp_card
 wait_for_cards
+keep_codecs_powered
 probe_again
 card=$(find_analog)
-[ -n "$card" ] || { log "no analog sound card"; publish_mic; follow_usb_mic; exit 0; }
+[ -n "$card" ] || { restore_power_save; log "no analog sound card"; publish_mic; follow_usb_mic; exit 0; }
 if [ "$card" != 0 ]; then
     log "card $card ($(cat /proc/asound/card$card/id)) becomes card 0"
     move_to_card0 "$card"
@@ -301,6 +318,7 @@ if [ "$card" != 0 ]; then
     # The HAL keeps a card it failed to open: start it again (audioserver follows).
     [ "$(getprop init.svc.vendor.audio-hal-aidl)" = running ] && setprop ctl.restart vendor.audio-hal-aidl
 fi
+restore_power_save
 publish_mic
 follow_usb_mic &
 publish_speaker
