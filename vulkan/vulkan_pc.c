@@ -7,8 +7,12 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <hardware/hardware.h>
@@ -68,7 +72,73 @@ static uint16_t read_pci_device_id(int fd)
 	return (uint16_t)chipset_id;
 }
 
+static const char *const panel_status_patterns[] = {
+	"/sys/class/drm/card*-eDP-*/status",
+	"/sys/class/drm/card*-LVDS-*/status",
+	"/sys/class/drm/card*-DSI-*/status",
+};
+
+static int is_connected(const char *status_path)
+{
+	char text[16] = "";
+	FILE *file = fopen(status_path, "r");
+	if (!file)
+		return 0;
+	if (!fgets(text, sizeof text, file))
+		text[0] = '\0';
+	fclose(file);
+	return strncmp(text, "connected", 9) == 0;
+}
+
+/* The PCI device behind a sysfs DRM entry (card or connector directory, render node); 0 when unreadable. */
+static int read_pci_path(const char *entry, char *out)
+{
+	char link[PATH_MAX];
+	snprintf(link, sizeof link, "%s/device", entry);
+	return realpath(link, out) != NULL;
+}
+
+/* 1 when the GPU behind render node `minor` drives a connected panel of the laptop itself. */
+static int drives_panel(int minor)
+{
+	char gpu[PATH_MAX], node[64];
+	snprintf(node, sizeof node, "/sys/class/drm/renderD%d", minor);
+	if (!read_pci_path(node, gpu))
+		return 0;
+	for (size_t i = 0; i < sizeof panel_status_patterns / sizeof *panel_status_patterns; i++) {
+		glob_t found;
+		if (glob(panel_status_patterns[i], 0, NULL, &found))
+			continue;
+		for (size_t n = 0; n < found.gl_pathc; n++) {
+			char dir[PATH_MAX], owner[PATH_MAX];
+			snprintf(dir, sizeof dir, "%s", found.gl_pathv[n]);
+			*strrchr(dir, '/') = '\0';
+			if (is_connected(found.gl_pathv[n]) && read_pci_path(dir, owner) && !strcmp(owner, gpu)) {
+				globfree(&found);
+				return 1;
+			}
+		}
+		globfree(&found);
+	}
+	return 0;
+}
+
+/* The render node gralloc allocates on (minigbm's gbm_mesa driver, same rule): the GPU that drives the
+ * laptop's panel, else the last render node. */
+static int first_minor_to_try(void)
+{
+	for (int minor = 135; minor >= 128; minor--)
+		if (drives_panel(minor))
+			return minor;
+	return 135;
+}
+
 /*
+ * Starts at the GPU that drives the laptop's own panel (-1 when none does: the last render node)
+ * and walks the render nodes down from there. gralloc follows the same rule, so Vulkan draws
+ * where the buffers are. On a hybrid laptop with Intel on the panel and an AMD card beside it the
+ * last node is the AMD one, whose tiled buffers the Intel display engine shows as bands (#192).
+ *
  * Walks the render nodes from the last one down: gralloc (minigbm's gbm_mesa driver) allocates every
  * buffer on the last render node, and the Vulkan GPU has to be the one that owns those buffers. With
  * two GPUs (a MacBook Pro with an Intel iGPU on renderD129 and an AMD card on renderD130) the first
@@ -77,7 +147,7 @@ static uint16_t read_pci_device_id(int fd)
  */
 static const char *find_driver(void)
 {
-	for (int minor = 135; minor >= 128; minor--) {
+	for (int minor = first_minor_to_try(); minor >= 128; minor--) {
 		char node[32];
 		snprintf(node, sizeof node, "/dev/dri/renderD%d", minor);
 		int fd = open(node, O_RDWR | O_CLOEXEC);

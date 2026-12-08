@@ -792,6 +792,11 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     its audio function and the bridge above), so amdgpu or radeon runtime-suspends it while nothing uses it
     (D3cold where the board has `_PR3`). `/sys/bus/pci/devices/<addr>/power/runtime_status` shows `suspended`.
     A GPU that drives a connected output is left alone. NVIDIA keeps its own handling in `pc-drivers.sh`.
+  - *Which GPU draws*: gralloc (minigbm's gbm_mesa driver) allocates every buffer on the render node of the GPU that
+    drives the laptop's own panel (eDP, LVDS or DSI connected), and the Vulkan dispatcher (`vulkan_pc.c`) follows the
+    same rule; with no such panel it is the last render node, as before. A hybrid laptop with Intel on the panel and an
+    AMD card beside it used to draw on the AMD GPU into buffers the Intel display engine could not read (white screen
+    with horizontal bands, #192). `logcat | grep minigbm` shows `Found GPU ... (panel node ...)`.
   - If the Radeon stays on as the display GPU, idle heat comes from its clocks: amdgpu's SI power management
     (`cat /sys/class/drm/card*/device/pp_dpm_sclk pp_dpm_mclk power_dpm_force_performance_level`) most likely keeps the memory
     clock high on a panel as large as 2880x1800 (switching it needs enough blanking time; not measured here, the
