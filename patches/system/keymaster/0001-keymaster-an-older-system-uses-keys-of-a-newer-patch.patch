@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Tue, 8 Dec 2026 14:00:00 -0400
+Subject: [PATCH] keymaster: an older system uses keys of a newer patch level
+
+LineageOS for PCs keeps the system from before an update, and the startup
+menu's "previous system" boots it over the same data. An update with a newer
+security patch upgrades the keys (vold's storage keys, the screen lock's keys
+in Keystore) to its patch level, and the older system then got
+KM_ERROR_INVALID_KEY_BLOB for them: vold could not unlock encrypted data and
+the PC did not boot.
+
+The PC's KeyMint is the software one, which has no rollback protection to
+keep. A key of a newer patch level is now used as it is; an older one is still
+upgraded as before.
+
+---
+ android_keymaster/android_keymaster.cpp | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/android_keymaster/android_keymaster.cpp b/android_keymaster/android_keymaster.cpp
+index c8bd3a19867c..98df01ce18ad 100644
+--- a/android_keymaster/android_keymaster.cpp
++++ b/android_keymaster/android_keymaster.cpp
+@@ -68,9 +68,13 @@
+         if (key_patchlevel < current_patchlevel) {
+             return KM_ERROR_KEY_REQUIRES_UPGRADE;
+         } else if (key_patchlevel > current_patchlevel) {
+-            LOG_E("Key blob invalid! key patchlevel %lux is > current patchlevel %lux",
++            // LineageOS for PCs: the startup menu's "previous system" boots the system from before
++            // an update over the same data, with an older patch level than the keys that update
++            // upgraded. A software KeyMint has no rollback protection to keep, and refusing the
++            // keys would leave vold without the keys of encrypted data (the PC would not boot) and
++            // the screen lock without its own. The keys are used as they are.
++            LOG_I("Key patchlevel %lu is newer than the current %lu (an older system); used as is",
+                   (unsigned long)key_patchlevel, (unsigned long)current_patchlevel);
+-            return KM_ERROR_INVALID_KEY_BLOB;
+         }
+     }
+     return KM_ERROR_OK;
+-- 
+2.47.0
+

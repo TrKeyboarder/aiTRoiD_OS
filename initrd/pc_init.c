@@ -1364,10 +1364,20 @@ static const struct {
 	{ "es", "Preparando el sistema", "El primer inicio tarda unos minutos." },
 };
 
+/* Encrypted data (file-based encryption, rootdir/pc-crypto.sh) keeps its file names hidden until Android loads
+ * its keys, so packages.xml cannot be found from here. Its parents that are never encrypted (/data/system_de) are
+ * readable: vold makes /data/system_de/0 on the first start. */
+static int has_started_before(void)
+{
+	if (!access(ANDROID_ROOT "/data/system/packages.xml", F_OK))
+		return 1;
+	return !access(ANDROID_ROOT "/data/unencrypted", F_OK) && !access(ANDROID_ROOT "/data/system_de/0", F_OK);
+}
+
 /* pc.prepare=1 on the kernel's command line shows it on any boot, to look at it. */
 static int is_first_start(int updated, const char *cmdline)
 {
-	return updated || strstr(cmdline, " pc.prepare=1") || access(ANDROID_ROOT "/data/system/packages.xml", F_OK);
+	return updated || strstr(cmdline, " pc.prepare=1") || !has_started_before();
 }
 
 static int has_surfaceflinger(void)
