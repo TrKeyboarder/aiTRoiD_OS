@@ -1443,6 +1443,17 @@ an image never announces the 32-bit ARM ABIs without the bridge behind them. Hou
 binary; its source repository ships it without a license file or redistribution terms, so it is never put in
 git and stays in the local-only folder, like libndk_translation.
 
+**Old apps** that target an SDK below 24 install only after the user turns on **Settings > System > Install
+old apps** (off by default). The switch writes `Settings.Global` `pc_allow_old_apps` (Settings `pc`,
+`PcAllowOldAppsPreferenceController` in `BootLogPreferenceController.kt`), and the package manager (`InstallPackageHelper`, frameworks/base `pc`)
+reads it at each install and then skips the low target SDK block, as
+`adb install --bypass-low-target-sdk-block` does. It stays off by default because Android blocks those apps
+on purpose: they escape the newer permission and privacy rules. Some old 32-bit ARM apps are only available
+that way, and their libraries with text relocations (`TEXTREL`) load only while the app targets an SDK below
+23: the Eloquence TTS engine (targetSdk 19) failed with `INSTALL_FAILED_DEPRECATED_SDK_VERSION`, and a copy
+repackaged to targetSdk 30 could not load its libraries (#208). From adb:
+`adb shell settings put global pc_allow_old_apps 1`.
+
 ## Google services
 
 The public build has microG (GmsCore, GsfProxy, FakeStore) and F-Droid from
