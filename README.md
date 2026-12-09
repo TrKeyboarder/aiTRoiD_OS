@@ -659,6 +659,15 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   Apple trackpads (`bcm5974`, #140) reported no position resolution, so libgestures assumed 32 units/mm and
   saw the pad three times too large: two finger scroll and two finger tap never fired.
   `kernel/patches/0018` sets 94 x 92 units/mm (libinput's values for these pads).
+- **Lenovo Legion Go 2 controller** (#236, 17ef:61eb in XInput mode): `xpad` reports it as "Generic X-Box pad",
+  with the right stick on `ABS_RX`/`ABS_RY` and the triggers on `ABS_Z`/`ABS_RZ`. Android's `Generic.kl` reads
+  `ABS_Z`/`ABS_RZ` as the right stick, so the triggers moved the right stick.
+  `gamepad/Vendor_17ef_Product_61eb_Version_0100.kl` (installed in `/vendor/usr/keylayout/`) maps it like the
+  Xbox 360 pad; version 0100 limits it to the `xpad` node, so the controller's HID keyboard, mouse and
+  touchpad (version 0110) keep `Generic.kl`. The touchpad is a Windows Precision Touchpad, but `hid-lenovo-go`
+  claimed every interface and generic hid-input folded its contacts into one `BTN_TOUCH`/`ABS_X`/`ABS_Y` set,
+  so it never moved the cursor. `kernel/patches/0030` rejects that interface in `hid-lenovo-go` so
+  `hid-multitouch` drives it.
 - **QEMU tablets**: `usb-tablet` and `virtio-tablet-pci` report absolute X/Y positions and mouse
   buttons. The USB one has no `BTN_TOUCH`, so Android dropped it; the virtio one also advertises
   wheel keys, so Android made it a keyboard. In both, clicks did nothing.
@@ -1263,8 +1272,17 @@ With two or more keyboard languages on, the status bar shows the one in use (EN,
 chips; Ctrl+Space and Ctrl+Shift+Space change it, and so does a click, which lists the languages with the current one
 marked. In the Single bar it sits on the taskbar and the list opens above it.
 
-A window whose app hides the system bars (a video's fullscreen button, a game) fills the screen over the bars. For
-an app that asks for it right at launch (GameActivity or winit games), the request is reported to the desktop only
+A window whose app hides the system bars while in use (a video's fullscreen button) fills the screen over the bars.
+A game opens as a normal resizable window with its header: an app of the game category, or one that hides its bars
+within 10 s of its activity showing (at launch or after a relaunch), keeps its window, unless an earlier request of
+that window already filled the screen (`DesktopImmersiveRequestRule`,
+[#240](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/240)). Full screen stays one step away:
+the Immersive option of the header's layout menu, or F11 (the fullscreen key too), which also brings the window
+back. A window capturing the keyboard keeps F11. In full screen the mouse resting at the top edge for half a
+second reveals the bars and the window header (maximize button to leave, close), also with the Single bar, whose
+status bar is at the bottom. The layout menu no longer shows the row of windowing mode icons under Immersive,
+Maximize and Resize (`config_layoutMenuShowsWindowingPill`): they read as the icons of those options.
+For an app that asks for it right at launch (GameActivity or winit games), the request is reported to the desktop only
 after the task's first window has drawn (`Task.fillTaskInfo`, `Task.onFirstWindowDrawn`), so the window is never
 resized before its surface exists. Apps that exited in that gap now start
 ([#191](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/191)).
@@ -1349,6 +1367,23 @@ light gray symbolic trash can with no background, like the minimal folder icons.
 Settings > System > Status bar (LineageParts) hides the options the desktop bars ignore: clock position, the
 clock's auto hide, quick pulldown, the brightness slider's show and position, and the network traffic position
 (`patches/packages/apps/LineageParts`).
+
+**System font.** Settings > Display > **Font** sets the font of the system UI and the apps: Default (Roboto in
+apps, Google Sans Flex in the bars), Roboto, Google Sans Flex, Roboto Flex, Source Sans Pro, Noto Serif, Lato and
+Rubik (OFL; Lato and Rubik come from `external/google-fonts`, added by `device.mk`), or **Add font**, a TTF or
+OTF file the person picks. It goes through the platform's updatable fonts (`FontManager.updateFontFamily`): the
+chosen family replaces the named families `sans-serif` (the apps' default) and `google-sans*` / `variable-*`
+(SystemUI's text). A variable font gets weights 100 to 900, and italics from its `ital` or `slnt` axis; a static
+file is one style and the others are synthesized. Our frameworks/base `FontManagerService` takes font files
+without a signature from the system uid (Settings) only, lets a named family point at a preinstalled font by
+PostScript name, and drops a family's update for the PostScript name `pc.reset-named-family` (Default). Files not
+in the system's font map (Lato, Rubik, added fonts) are copied to `/data/fonts` under fs-verity, so they need
+`/data` on a file system with fs-verity: the installer's `data.img` has it; the live ISO (RAM) and a `userdata/`
+folder on ext4 without the `verity` feature do not, and Settings says so. New apps start with the new font;
+SystemUI restarts itself (`Settings.Global` `pc_system_font`, `PcSingleBarRestartStartable`), Settings restarts
+the home app, and apps already open change when they are opened again. Only an admin user changes it; it is
+the device's, for every user. `adb shell cmd font clear` removes every font update (Settings keeps showing the last
+choice until another one is picked).
 
 ## To do
 
@@ -1449,10 +1484,19 @@ old apps** (off by default). The switch writes `Settings.Global` `pc_allow_old_a
 reads it at each install and then skips the low target SDK block, as
 `adb install --bypass-low-target-sdk-block` does. It stays off by default because Android blocks those apps
 on purpose: they escape the newer permission and privacy rules. Some old 32-bit ARM apps are only available
-that way, and their libraries with text relocations (`TEXTREL`) load only while the app targets an SDK below
-23: the Eloquence TTS engine (targetSdk 19) failed with `INSTALL_FAILED_DEPRECATED_SDK_VERSION`, and a copy
-repackaged to targetSdk 30 could not load its libraries (#208). From adb:
-`adb shell settings put global pc_allow_old_apps 1`.
+that way: the Eloquence TTS engine (targetSdk 19) failed with `INSTALL_FAILED_DEPRECATED_SDK_VERSION` (#208).
+From adb: `adb shell settings put global pc_allow_old_apps 1`.
+
+The same switch lets **32-bit ARM libraries with text relocations** (`TEXTREL`) load. Houdini's ARM linker
+asks the host linker for the app's target SDK and refuses them from 23 on (`has text relocations`), which
+stopped a copy of Eloquence repackaged to targetSdk 30. With the switch on, `ProcessList` (frameworks/base
+`pc`) gives each 32-bit ARM app that targets 23 or later the `Zygote.ALLOW_TEXT_RELOCATIONS` runtime flag
+(logged as `ARM libraries with text relocations allowed`); the zygote child then tells the linker target
+SDK 22 (`android_set_application_target_sdk_version`) before the native bridge starts and again after
+`RuntimeInit` sets the real target. ART keeps the app's real target SDK, so hidden API and compatibility
+rules do not change, and x86, x86_64 and arm64 processes never get the flag. The setting is read when the
+app starts: force stop a running app after turning it on. Under an enforcing SELinux policy an app that
+targets 29 or later has no `execmod`, which text relocations may need; the policy is permissive for now.
 
 ## Google services
 

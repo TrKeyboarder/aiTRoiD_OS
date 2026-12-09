@@ -294,6 +294,10 @@ PRODUCT_COPY_FILES += \
 # Built-in laptop keyboard (i8042): arrow keys do not turn with the display (keyboard/).
 PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/keyboard/Vendor_0001_Product_0001.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_0001_Product_0001.idc
+# Built-in controller of the Lenovo Legion Go 2 (xpad, 17ef:61eb): triggers and right stick on the axes
+# Android expects (gamepad/).
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/gamepad/Vendor_17ef_Product_61eb_Version_0100.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/Vendor_17ef_Product_61eb_Version_0100.kl
 # Keyboard backlight of MacBooks with applesmc (touch/idc/apple-kbd-backlight.idc): the internal USB keyboards
 # of the 2007-2015 models are the product ids 0223-0264 of Apple (ANSI, ISO and JIS of each generation).
 APPLE_KBD_PRODUCTS := 0223 0224 0225 0230 0231 0232 0236 0237 0238 023f 0240 0241 0242 0243 0244 \
@@ -399,6 +403,12 @@ PRODUCT_PACKAGES += \
 # protocol), and the phone panel of the status bar. Off until switched on in Settings > Connected devices.
 PRODUCT_PACKAGES += \
     CapivaConnect
+
+# Settings > Display > Font offers the system's own families (Roboto, Google Sans Flex, Roboto Flex, Source Sans
+# Pro, Noto Serif) and these two, OFL, from LineageOS' external/google-fonts. They are in no font family of the
+# system: Settings installs the chosen one through FontManager, like a font the person adds.
+$(call inherit-product, external/google-fonts/lato/fonts.mk)
+$(call inherit-product, external/google-fonts/rubik/fonts.mk)
 
 # ARM apps: arm64 through Google's libndk_translation, 32-bit ARM through Intel Houdini (its houdini/ folder,
 # which ndk_translation.mk requires). Proprietary, so they live in the local vendor/pc-ndk-local (never pushed):
