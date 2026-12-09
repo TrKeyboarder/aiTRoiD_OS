@@ -165,6 +165,12 @@ PRODUCT_PACKAGES += pc-xzcat
 # virtio-gpu (QEMU/KVM) refuses RGBA_8888 framebuffers and the screen stays black.
 PRODUCT_VENDOR_PROPERTIES += ro.surface_flinger.default_composition_pixel_format=5
 
+# Background blur (#248): SurfaceFlinger blurs behind translucent windows and WindowManager turns on
+# window blurs, so the PC's shade panels, taskbar, app library and Overview get frosted backgrounds.
+# Settings > System > Taskbar > Transparency and blur (pc_ui_blur) turns them off; Allow window-level
+# blurs, Reduce transparency and battery saver do too.
+PRODUCT_VENDOR_PROPERTIES += ro.surface_flinger.supports_background_blur=1
+
 # Java heap: without dalvik.vm.heap* every process, system_server too, is capped at 16 MB. PC values:
 # 384 MB for an app, 512 MB for one that asks for a large heap. No more: ART's compacting GC reserves
 # twice the heap size, and the 32-bit zygote cannot map 2 GB.
@@ -317,6 +323,12 @@ PRODUCT_PACKAGES += \
     iptsd.conf \
     iptsd-presets
 
+# The Surface Go 2's Type Cover touchpad back in touchpad mode when it is left as a mouse (touch/pc-typecover.sh,
+# #238); other PCs skip it.
+PRODUCT_PACKAGES += \
+    pc-typecover.sh \
+    pc-typecover.rc
+
 # Cameras: USB webcams through the external camera HAL.
 PRODUCT_PACKAGES += android.hardware.camera.provider-V1-external-service
 PRODUCT_COPY_FILES += \
@@ -324,6 +336,27 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/camera/external_camera_config_portrait_panel.xml:$(TARGET_COPY_OUT_VENDOR)/etc/external_camera_config_portrait_panel.xml \
     device/pc/pc_x86_64/camera/media_profiles_V1_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles_V1_0.xml \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
+
+# Cameras behind an Intel IPU6 (#130): libcamera's camera HAL (BoardConfig.mk builds it with aospext) behind LineageOS'
+# AIDL provider for camera HAL modules (ICameraProvider/internal/0), which loads camera.<ro.hardware.camera>.so.
+# libcamera-cam is libcamera's cam tool, for testing from a root shell with the provider stopped.
+ifneq ($(wildcard external/libcamera-upstream/meson.build),)
+PRODUCT_PACKAGES += \
+    android.hardware.camera.provider-service.lineage \
+    camera.libcamera \
+    libcamera \
+    libcamera-base \
+    libcamera-cam \
+    ipa_softisp.so \
+    ipa_softisp.so.sign \
+    softisp_ipa_proxy
+PRODUCT_VENDOR_PROPERTIES += ro.hardware.camera=libcamera
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/camera/libcamera/configuration.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/configuration.yaml \
+    device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov5693.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov5693.yaml \
+    device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov13858.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov13858.yaml \
+    external/libcamera-upstream/src/ipa/softisp/data/uncalibrated.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/uncalibrated.yaml
+endif
 
 # Installer, run from the live ISO: the PcInstaller app and its root service (packages/apps/PcInstaller).
 PRODUCT_PACKAGES += \

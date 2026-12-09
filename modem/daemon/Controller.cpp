@@ -2,6 +2,7 @@
 
 #include <chrono>
 
+#include "ModemQuirks.h"
 #include "NetConfig.h"
 #include "Props.h"
 #include "Report.h"
@@ -11,7 +12,6 @@ namespace pcmodem {
 namespace {
 
 constexpr const char* kPropEnabled = "persist.sys.pc.modem.enabled";
-constexpr const char* kPropApn = "persist.sys.pc.modem.apn";
 constexpr const char* kPropPrefix = "vendor.pc.modem.";
 constexpr uint32_t kSession = 0;
 constexpr int kRegisterWaitMs = 90000;
@@ -56,7 +56,7 @@ DataSettings readDataSettings() {
     DataSettings settings;
     std::string enabled = readProp(kPropEnabled, "true");
     settings.isEnabled = enabled != "false" && enabled != "0";
-    settings.apn = readProp(kPropApn, "");
+    settings.accessPoint = readAccessPoint();
     return settings;
 }
 
@@ -119,6 +119,7 @@ void Controller::runModem(const ModemInfo& modem) {
         gps_.detach();
         return;
     }
+    applyModemQuirks(modem);
     publish("starting", "opening MBIM");
     if (!link_.open(modem.control)) {
         publish("failed", "cannot open the MBIM channel");
@@ -168,8 +169,7 @@ void Controller::runDataLoop(const ModemInfo& modem) {
         // Connected: watch it until it drops or the person changes the settings.
         while (isRunning() && link_.isAlive() && isConnectionUp()) {
             DataSettings now = readDataSettings();
-            bool isChanged = now.isEnabled != settings.isEnabled || now.apn != settings.apn;
-            if (isChanged) {
+            if (now != settings) {
                 report(Level::Info, "mobile data settings changed; reconnecting");
                 break;
             }
@@ -196,6 +196,7 @@ bool Controller::isSimReady() {
         return false;
     }
     if (sim->readyState == mbim::kSimInitialized) {
+        imsi_ = sim->subscriberId;
         report(Level::Info, "sim: ready, iccid %s", describeLimited(sim->iccid).c_str());
         return true;
     }
@@ -248,6 +249,7 @@ bool Controller::ensureRegistered() {
                                       state->state == mbim::kRegPartner);
         if (isRegistered) {
             operatorName_ = state->providerName;
+            isRoaming_ = state->state != mbim::kRegHome;
             if (!isProbe_) writeProp(std::string(kPropPrefix) + "operator", operatorName_);
             return true;
         }
@@ -280,8 +282,7 @@ bool Controller::ensureAttached() {
     return false;
 }
 
-std::vector<std::string> Controller::findApnsToTry(const DataSettings& settings) {
-    if (!settings.apn.empty()) return {settings.apn};
+std::vector<std::string> Controller::findAutomaticApns() {
     std::vector<std::string> apns = {""};  // the modem's own choice first
     auto done = link_.command(mbim::kServiceBasicConnect, mbim::kCidProvisionedContexts, false, {});
     if (done && done->status == mbim::kStatusSuccess) {
@@ -290,34 +291,43 @@ std::vector<std::string> Controller::findApnsToTry(const DataSettings& settings)
     return apns;
 }
 
+std::vector<ConnectAttempt> Controller::findConnectAttempts(const DataSettings& settings) {
+    AccessPoint point = selectAccessPoint(settings.accessPoint, imsi_);
+    std::vector<std::string> apns = point.apn.empty() ? findAutomaticApns() : std::vector<std::string>{point.apn};
+    return buildConnectAttempts(point, apns, isRoaming_);
+}
+
 bool Controller::connectData(const ModemInfo& modem, const DataSettings& settings) {
     publish("connecting", "starting the data session");
-    for (const std::string& apn : findApnsToTry(settings)) {
-        for (uint32_t ipType : {static_cast<uint32_t>(mbim::kIpV4V6), static_cast<uint32_t>(mbim::kIpV4)}) {
-            if (!isRunning() || !link_.isAlive()) return false;
-            if (!tryConnect(apn, ipType)) continue;
-            connectedApn_ = apn;
-            if (!readIpConfiguration(modem)) {
-                disconnectData(modem);
-                return false;
-            }
-            isConnected_ = true;
-            if (!publishConnection(modem.networkInterface)) {
-                disconnectData(modem);
-                return false;
-            }
-            return true;
+    for (const ConnectAttempt& attempt : findConnectAttempts(settings)) {
+        if (!isRunning() || !link_.isAlive()) return false;
+        if (!tryConnect(attempt)) continue;
+        isConnected_ = true;  // from here on a disconnect deactivates the session
+        connectedApn_ = attempt.apn;
+        // An active session without addresses (#238's first try without credentials): the next attempt
+        // (another IP type or authentication) may give them.
+        if (!readIpConfiguration(modem)) {
+            disconnectData(modem);
+            continue;
         }
+        if (!publishConnection(modem.networkInterface)) {
+            disconnectData(modem);
+            return false;
+        }
+        return true;
     }
     publish("failed", "the network refused the data connection; check the APN");
     return false;
 }
 
-bool Controller::tryConnect(const std::string& apn, uint32_t ipType) {
-    report(Level::Info, "connect: apn \"%s\" (%s), ip type %u", apn.c_str(), apn.empty() ? "automatic" : "set", ipType);
+bool Controller::tryConnect(const ConnectAttempt& attempt) {
+    report(Level::Info, "connect: apn \"%s\" (%s), ip type %u, auth %u%s", attempt.apn.c_str(),
+           attempt.apn.empty() ? "automatic" : "set", static_cast<unsigned>(attempt.ipType),
+           static_cast<unsigned>(attempt.auth),
+           attempt.user.empty() ? "" : ", user name set");
     auto set = link_.command(mbim::kServiceBasicConnect, mbim::kCidConnect, true,
-                             mbim::buildConnectSet(kSession, true, apn, "", "", mbim::kAuthNone,
-                                                   static_cast<mbim::IpType>(ipType)));
+                             mbim::buildConnectSet(kSession, true, attempt.apn, attempt.user, attempt.password,
+                                                   attempt.auth, attempt.ipType));
     if (!set) {
         report(Level::Warn, "connect: no answer");
         return false;
@@ -425,6 +435,7 @@ void Controller::probe() {
         return;
     }
     for (const std::string& line : describeModem(modem)) report(Level::Info, "%s", line.c_str());
+    applyModemQuirks(modem);
     if (modem.controlKind != ControlKind::Mbim) {
         report(Level::Warn, "probe: the modem speaks QMI, not MBIM: no data test, GPS only");
         gps_.attach(modem, nullptr);
@@ -435,7 +446,8 @@ void Controller::probe() {
         gps_.attach(modem, &link_);
         readCaps();
         DataSettings settings = readDataSettings();
-        report(Level::Info, "probe: mobile data %s, apn \"%s\"", settings.isEnabled ? "on" : "off", settings.apn.c_str());
+        report(Level::Info, "probe: mobile data %s, access point: %s", settings.isEnabled ? "on" : "off",
+               describeAccessPoint(settings.accessPoint).c_str());
         bool isUp = runSteps(modem, settings);
         report(Level::Info, "probe: data %s", isUp ? "connected (the configuration above is what the modem gave)" : "did not connect");
         disconnectData(modem);

@@ -12,5 +12,13 @@ persist.sys.pc.power.pl2_battery u:object_r:pc_power_settings_prop:s0 exact int
 # Mobile data settings, set by Settings and read by pc-modemd (device/pc/pc_x86_64/modem).
 persist.sys.pc.modem.enabled u:object_r:pc_modem_settings_prop:s0 exact bool
 persist.sys.pc.modem.apn u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_user u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_password u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_auth u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_mcc u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_mnc u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_type u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_protocol u:object_r:pc_modem_settings_prop:s0 exact string
+persist.sys.pc.modem.apn_roaming_protocol u:object_r:pc_modem_settings_prop:s0 exact string
 # Diagnostics > Camera starts the FaceTime HD firmware download (rootdir/pc-facetimehd-firmware.sh).
 ctl.start$pc-facetimehd-fw u:object_r:ctl_pc_facetimehd_fw_prop:s0

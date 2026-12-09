@@ -303,6 +303,35 @@ boots mount it again without asking. `pc-init` writes a small empty ext4 from th
 keeps only its non-zero blocks), grows the file and then the file system online. A stick written as a disk
 image (iso9660, DD mode) has no writable partition: that boot keeps the data in RAM and says so.
 
+## Dual boot with Windows: the hardware clock
+
+Windows keeps the PC's hardware clock (the RTC) in local time; Android, like Linux, keeps it in UTC. On a PC that
+also starts Windows the clock is then off by the time zone after switching systems (#252). **Settings > System >
+Date & time > Hardware clock in local time** (off by default) makes Android keep the RTC in local time too, like
+`timedatectl set-local-rtc 1` on Linux. It is the property `persist.sys.pc.rtc_local` (`1`/`0`); until the switch
+is touched, `androidboot.pc.rtc_local=1` on the kernel command line (the startup menu's kernel options) turns it
+on, so it can be set before the first start.
+
+Both directions live in system_server (`SystemClockTime`, `services/core/jni/com_android_server_SystemClockTime.cpp`
+in frameworks/base pc), which already owns `/dev/rtc0`, the right to set the clock and the time zone:
+
+- Boot, in this order: the kernel (`CONFIG_RTC_HCTOSYS`) sets the clock from the RTC as UTC; init.rc's `sysclktz 0`
+  keeps the kernel's time zone at UTC (no kernel "warp"); `post-fs-data` loads the persistent properties (the
+  setting and `persist.sys.timezone`) and apexd mounts the time zone data; then system_server starts, and
+  AlarmManagerService's start (`SystemClockTime.initializeIfRequired`) reads the RTC again as local time in that
+  zone (DST decided by the zone for that date) and moves the clock by the offset. Only while the clock still
+  matches the RTC read as UTC, so a system_server restart or a clock already set from the network is left alone.
+  Daemons that start before system_server see the uncorrected time for those seconds.
+- Writing: every time Android sets the clock (network time, the person) the RTC gets local time, and at every
+  shutdown and restart from the power menu (`ShutdownThread`) the RTC is written once more in the current mode.
+  That carries a change of the switch, of the time zone and of DST to the next start, in Android or in Windows.
+  The kernel's own 11-minute RTC update (`CONFIG_RTC_SYSTOHC`) only runs for NTP through `adjtimex`, which
+  Android does not use.
+
+Limits: after a power cut, a forced power-off or `adb reboot` right after changing the switch or the time zone,
+the next start reads the RTC in the old mode; and a DST change while the PC was off moves the clock by an hour.
+Network time corrects both as soon as the PC is online (Windows has the same DST limit).
+
 ## Data encryption
 
 Data encryption is **off by default**. A person who wants it turns on **Encrypt data** in the installer when
@@ -575,6 +604,18 @@ again for two minutes, so a webcam that probes late is found; all of it runs in 
 settles the card's levels. A laptop with an internal microphone keeps it. A USB microphone plugged in after
 those two minutes is left to Android's USB audio path.
 
+A display's sound (HDMI and DisplayPort, #250) is an output of its own. The kernel has an `HDMI/DP,pcm=N Jack` control
+for each display output (on the HD Audio card on Intel and SOF, on the GPU's card on AMD and NVIDIA), on while a display
+that takes sound is connected, but no switch or extcon, so Android never heard of it. `HdmiAudioJackObserver` in
+`frameworks/base` (started by `WiredAccessoryManager`, its jack reads in JNI) watches those controls on every card and
+connects `AUDIO_DEVICE_OUT_HDMI` while one is on, with the jack's PCM as its address (`CARD_0_DEV_3`) and the monitor name
+from the display's ELD as its name; with several on, the display connected last plays. A change counts once it has held
+1.5 s, so a mode change (resolution, refresh rate) does not stop the media playing on the display. The policy's primary
+module has an `HDMI Out` device port and a dynamic `hdmi output` mix port, and the audio HAL patch `0014` gives it the
+display's formats from the ELD control of that PCM: 16-bit LPCM, stereo plus 5.1 and 7.1 when the display takes them, its
+sample rates up to 48 kHz. `StreamPrimary` opens the PCM named by the address. Media goes to the display when it is
+connected (Android's rule for a wired output); the output picker lists it with the display's name.
+
 ### Touch screen and pen (iptsd)
 
 On the Surface Pro 4 to 7 and Surface Book 1 to 3 (IPTS) and later models with ITHC, the kernel only
@@ -608,6 +649,16 @@ an aborted suspend starts it again at `PM_POST_SUSPEND`, and a real one probes i
 `/vendor/etc/iptsd/presets` (external/iptsd `etc/presets`, matched by the `[Device]` vendor and product; the Surface Pro 7 `045E:099F` and Pro 9 `045E:0C52`
 presets stop the finger dropping out while swiping, #199, #198); the sample config and then a `.conf` file dropped in `/data/vendor/iptsd` load after them and win, so a device can be tuned without a new
 build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `iptsd`.
+
+The touchpad of the Surface Go 2's Type Cover (USB `045e:096f`) starts in mouse mode, and hid-multitouch switches it
+to touchpad mode as it binds. The cover sometimes misses that request and stays a plain mouse (a faster pointer, no
+tap or two-finger scroll, or a pointer that stops) until it is detached and attached again (linux-surface #305, #238).
+`touch/pc-typecover.sh` (Surface Go 2 by DMI product name, from boot, in the `pc_typecover` domain) reads the cover's
+`Microsoft Surface Type Cover Mouse` input, which sends no motion in touchpad mode: on motion it binds hid-multitouch to
+the touchpad again (the request goes out again, the keyboard stays), and if the motion goes on it reconnects the
+cover through the USB device's `authorized`, as detaching it does. Two tries per attach; a fix that held 5 minutes
+counts as done. It logs to logcat as `pc-typecover`. `kernel/patches-on-surface/0003-*` gives the cover
+`USB_QUIRK_DELAY_INIT`, which linux-surface gives the Surface Go 3 cover (`045e:09b5`) for the same failure (#1059).
 
 ## Hardware support
 
@@ -783,6 +834,20 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   needs; CameraX builds 720p and 1080p from it on a webcam that has those sizes. The webcam HAL also lists
   each frame rate as a fixed range (`patches/hardware/interfaces/0004`): CameraX apps such as Aperture only
   offer video at a fixed rate, and crashed in video mode without one (#72).
+- **Cameras behind an Intel IPU6** (Surface Pro 9, #130; in progress, not tested yet): [libcamera](https://libcamera.org/)
+  (LGPL-2.1+, upstream v0.8.0 at `external/libcamera-upstream`; AOSP's `external/libcamera` is ChromeOS' older copy
+  without the software ISP) is built by aospext with its simple pipeline, software ISP and Android camera HAL
+  (`camera.libcamera`), which LineageOS' AIDL provider for camera HAL modules loads (`ro.hardware.camera=libcamera`,
+  `ICameraProvider/internal/0`). Our changes are patches in `camera/libcamera/patches`, applied to aospext's copy:
+  the IPU6 takes unpacked 10-bit Bayer (`bayer_packing: unpacked` in `camera/libcamera/configuration.yaml`; packed
+  overflows the CSI-2 FIFO), stray high bits of unpacked samples are cleared, the HAL reports only the rotation
+  libcamera leaves (the front OV5693 flips in the sensor, the rear OV13858 has no flips and reports 180), an `aosp`
+  platform allocates and maps buffers through libui's gralloc, every Android stream (preview, YUV, JPEG) is made in
+  software from the software ISP's RGB (or a greyscale sensor's R8/R10), and cameras load without a
+  `camera_hal.yaml` entry. `kernel/patches/0031` reports the OV13858 upside down and starts the OV5693 with both
+  flips on. Software ISP tuning: `camera/libcamera/ipa/softisp`. `libcamera-cam` (libcamera's `cam`) is in
+  `/vendor/bin` for tests from a root shell with `stop vendor.camera.provider`. Building it needs python3 with
+  jinja2, ply and yaml, and openssl, on the build machine.
 - **FaceTime HD camera (MacBooks)**: the Broadcom 1570 PCIe camera (`14e4:1570`) of 2012 to 2017 MacBooks has no USB
   or UVC side, so it needs [patjak's `facetimehd`](https://github.com/patjak/facetimehd) (GPL-2.0, our fork [mateusseiboth/facetimehd](https://github.com/mateusseiboth/facetimehd)), built out of tree
   by `kernel/build_facetimehd.sh` (the commit is pinned in the script; it compiles unchanged against 7.2) and
@@ -857,7 +922,9 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   `cdc-wdmN`, `wwanN` and serial ports, or the kernel's `wwan` class), and then:
   - **Data**: our own MBIM client (no libmbim) opens the device, reads its capabilities, checks the SIM (no SIM or
     a PIN-locked one only shows in Settings, quietly), turns the radio on, registers, attaches, connects with the
-    APN (empty first, so the modem and the SIM choose; then the APNs provisioned on the SIM), reads the IP
+    access point (`modem/daemon/AccessPoint.cpp`: the APN set in Settings, or an empty one first, so the modem and
+    the SIM choose, then the APNs provisioned on the SIM; with the user name, password, authentication and IP type
+    set in Settings, each authentication and IP type tried in turn), reads the IP
     configuration and puts the addresses and MTU on `wwan0` (rtnetlink). It reconnects when the network drops.
     `PcModem` (a system app) registers a `NetworkAgent` for `wwan0`, so Android gets a metered cellular network with
     routes, DNS and validation. A NetworkAgent was picked over Ethernet because `EthernetTracker` runs DHCP on the
@@ -871,16 +938,33 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     first, because a Qualcomm modem's NMEA port streams empty sentences while its engine is off), a serial port
     that already streams NMEA, AT commands for Quectel (`AT+QGPS=1`), Sierra (`$GPS_START` written to
     the NMEA port), Fibocom, Telit, SIMCom, u-blox, and the `AT$GPS=1` and `AT+GPS=1` variants.
-  - **Settings**: Network & internet > Mobile data: the switch (`persist.sys.pc.modem.enabled`), the APN
-    (`persist.sys.pc.modem.apn`, empty for automatic), the modem's state and the GPS state. The entry shows only
-    where the daemon found a modem.
+  - **Settings**: Network & internet > Mobile data: the switch (`persist.sys.pc.modem.enabled`), the access point,
+    the modem's state and the GPS state. The entry shows only where the daemon found a modem. The access point
+    dialog has the fields of Android's APN editor that an MBIM session uses, one property each, all empty for
+    automatic: APN (`persist.sys.pc.modem.apn`), user name and password (`apn_user`, `apn_password`),
+    authentication (`apn_auth`: `none`, `pap`, `chap`, `pap_chap`; automatic is PAP or CHAP with a user name, none
+    without), MCC and MNC (`apn_mcc`, `apn_mnc`: the access point is used only with a SIM whose IMSI starts with
+    them), APN type (`apn_type`: used for mobile data when empty or with `default` or `*`, as on Android), protocol
+    and roaming protocol (`apn_protocol`, `apn_roaming_protocol`: `ipv4`, `ipv6`, `ipv4v6`; automatic is IPv4v6
+    and then IPv4; the roaming one applies while the modem is registered on another network). An access point for
+    another carrier or without `default` is left out and the automatic one is used, which the log says. Proxy and
+    MMS fields are not there: the daemon carries no MMS. A session that the network accepts but gives no address
+    goes on to the next attempt.
   - **Diagnostics**: everything the daemon tries and gets goes to logcat with the tag `pc-modemd` (the GNSS HAL
     uses `pc-gnss`, the app `PcModem`), so the Diagnostics app's log zip shows where it stopped.
     `adb shell pc-modemd --probe` prints the same report (device capabilities, SIM, radio and registration state,
     the IP configuration, each GPS strategy and its result, the first NMEA lines); it runs a GPS test of up to
     100 seconds. `pc-modemd --report` prints the log kept since the daemon started, without the test.
     The kernel side (`cdc_mbim`, `qmi_wwan`, `option`, `qcserial`, `wwan`, `cdc-wdm`) is already built as modules.
+  - **Quirks** (`modem/daemon/ModemQuirks.cpp`, chosen by the modem's USB id and driver, before each MBIM open):
+    the Surface Go 2's LTE modem (Qualcomm Snapdragon X16, USB `045e:09a5`, `cdc_mbim`) does not take the NTB input
+    size cdc_ncm sends while it binds, and answers every MBIM open with a failure. The daemon writes `rx_max` under
+    `/sys/class/net/wwan0/cdc_ncm/` (16383, then 16384, so cdc_ncm sends the size again), as linux-surface's wiki
+    does at boot before ModemManager starts; the reporter's test of the same writes opened the modem (#238).
 - **Displays**: `drm_hwcomposer` opens every DRM card; the internal screen paces SurfaceFlinger on two screens.
+  Settings > Connected devices > External displays shows the **Mirror built-in display** switch on every tab, the
+  built-in one and each external display (`Settings.Secure.mirror_built_in_display`, global). The display manager
+  switches extend and mirror while the cable stays in; mirrored output keeps the aspect ratio (letterbox) (#242).
 - **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads, touch screens, IIO sensors and the sensor hub behind them
   (light and proximity sensors woke a PC from S3 by themselves), USB devices that are not keyboards and wired network
   cards from waking a sleeping PC; a closed laptop wakes only from the power button or lid.
@@ -1072,20 +1156,38 @@ Notes:
 - **Hyper-V** (#202, Generation 1 and 2): `kernel/config.d/hyperv.config` builds in VMBus, the SCSI storage driver
   (the DVD of a Generation 2 VM is a VMBus SCSI disk, so `pc-init` finds the ISO), the network, keyboard and mouse
   drivers, the heartbeat/shutdown/time services, the memory balloon, vsock and `hyperv_drm` (the display; the old
-  `hyperv_fb` no longer exists in the kernel). The VM has no GPU and `hyperv_drm` is a plain KMS device without 3D:
-  Mesa's GBM then falls back to its software renderer (softpipe, `kms_swrast`), so the system is slow but should
-  draw. Generation 2 also needs Secure Boot off or the "Microsoft UEFI Certificate Authority" template. Not tested
-  on Hyper-V yet; waiting for a report.
+  `hyperv_fb` no longer exists in the kernel). The VM has no GPU and `hyperv_drm` is a plain KMS device without 3D,
+  so it lands on the same software path as safe graphics without any boot option (see [Software
+  graphics](#software-graphics)). Generation 2 also needs Secure Boot off or the "Microsoft UEFI Certificate
+  Authority" template. Up to 20261208-1904 SurfaceFlinger aborted in a loop and the screen stayed black; the fix
+  is not confirmed on Hyper-V yet.
 - **QEMU/KVM**: our own test VM. Video can freeze the screen with virgl. Without KVM, or with a CPU model
   without SSE4.2, the kernel panics at the start of Android. `iso/run_vm.sh --tablet` or
   `--virtio-tablet` starts it with an absolute pointing device that works as a touch screen (the fix is
-  not confirmed on a device yet). VirtualBox was not tested.
+  not confirmed on a device yet).
+- **VirtualBox** (#211): not tested. With 3D acceleration on, VMSVGA uses the same drivers as VMware (vmwgfx and
+  svga). With 3D off it should draw in software ([Software graphics](#software-graphics)), slowly.
 - USB webcams: on a PC with a Radeon (model not given), the preview and photos work on 20261130-0804 with `/dev/video*`
   opened by hand; 20261130-1450 opens it. Recording video in the camera app does not work: the image has no media
   profiles ([#15](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/15)).
 
 To add or correct a device, open an issue with the model, the ISO and the logs (see
 [Logs and panics](#logs-and-panics)).
+
+### Software graphics
+
+A PC or VM without a 3D GPU draws with Mesa's softpipe: safe graphics (`nomodeset`, simpledrm on the
+firmware's framebuffer), Hyper-V (`hyperv_drm`) and VirtualBox without 3D. Nothing chooses this mode; each
+part falls back on its own:
+
+- minigbm allocates dumb buffers on the KMS card when there is no render node, or when the render node cannot
+  render (vmwgfx with 3D off).
+- Mesa's EGL finds no render node it can use and draws with softpipe in every process. softpipe imports the
+  buffers as dma-bufs and draws in them in place (external/mesa3d, `dri_sw` winsys).
+- drm_hwcomposer shows the RGBA client target as it is where the screen takes it (simpledrm with kernel patch
+  0027, virtio-gpu with virgl). A screen that lists only XRGB8888 (`hyperv_drm`, `vboxvideo`), or that refuses
+  the client target (vmwgfx without 3D), gets a CPU copy of each frame with red and blue swapped
+  (`hwc/ClientTargetConverter.cpp`, logcat tag `drmhwc`: "the CPU converts the client target").
 
 ## Battery
 
@@ -1310,7 +1412,7 @@ Two more options sit next to it in Settings > System:
   With gesture navigation there are no buttons, and the apps button and icons keep their place at the left
   (the status window goes to the right edge). The start menu (All Apps panel) opens at the left, above the apps
   button, and the button has its own icon (three dots and a magnifier, `ic_taskbar_all_apps_start`, tinted with the
-  theme, scaled up to fill the pill). In the notification center the Clear all button works in both bar layouts: on a wide screen
+  theme, inside its pill with room around it). The app icons are 22 dp with Google's Material look (`PcBar.MaterialTileLook`): a round state layer under the pointer, no tile behind the focused app, and a pill under the icon in the palette's primary color, short for an open app, long for the focused one, grey when minimized. In the notification center the Clear all button works in both bar layouts: on a wide screen
   the notification stack is never made untouchable when Quick Settings opens with it. A change in the width of the status contents lays the icons out again, it does not recreate the taskbar.
 - **Dock mode** (`pc_bar_dock`, 0 when unset, two bars and Single bar, not the classic layout): the taskbar floats
   10 dp above the screen edge, centered and as wide as what it holds, and grows or shrinks with every app, status
@@ -1327,11 +1429,26 @@ Two more options sit next to it in Settings > System:
   without pushing them. It hides 0.6 s after the pointer leaves, or 4 s after a touch, and stays while a popup,
   a drag or the app list is open. In the Single bar, SystemUI's status window follows the taskbar through
   `Settings.System` `pc_bar_revealed`. Same screen as the layout (Settings > System > Taskbar).
+- **Transparency and blur** (`pc_ui_blur`, 1 when unset, #248): the taskbar, the top bar, the shade panels and the
+  app library are frosted, a translucent tone of the wallpaper palette (secondary, `system_accent2_50` at 80% in
+  light, `system_accent2_900` at 76% in dark) with only the screen behind each of them blurred (30 dp): a blur
+  region of the window (`BackgroundBlurDrawable`), never the whole screen, and the panels stay interactive. The
+  lines and pills on a frosted bar are the text color, see through; the bar contents follow the theme. Opening the
+  shade no longer blurs and veils the whole screen on a PC (`isBlurredWallpaperOnShadeSupported` is false, no
+  overlay scrim). Off, everything is opaque as before. It needs `ro.surface_flinger.supports_background_blur=1`
+  (`device.mk`); Reduce blur effects (`disable_window_blurs`), battery saver and the thermal state pause it
+  (`CrossWindowBlurListeners`). SystemUI (`PcBarSettings.glass`, `WindowRootViewBlurRepository`) and the launcher
+  (`Modules.provideWindowBlurState`) follow it live; the taskbar is made again when it changes. Overview and folders
+  follow the launcher's blur state too.
+- **Swipe down from the top edge** (touch, #243): with the Single bar and the classic layout there is no status bar on
+  top; the launcher forwards a swipe that starts at the top edge to SystemUI, which opens the notifications from
+  the start side and Quick Settings from the end side (`config_invocationGestureSplitRatio`, as the two bars' status
+  bar). `LauncherProxyService` moves the gesture up to the top edge and sets the expansion intent from its x.
 
-**Look of the bars.** Solid surfaces in the theme's colors (light or dark with the system), no translucency and no
-blur. The Single bar floats 10 dp above the bottom edge, 10 dp from the sides, 56 dp tall with 16 dp corners and a
-short shadow: Back, Home and Overview in one pill at the left; the Start button (`ic_taskbar_all_apps_start`, as big
-as an app icon) and the apps at the center (30 dp icons in 46 dp buttons, the 3 buttons too, all on one center line:
+**Look of the bars.** Frosted with Transparency and blur (above), else solid surfaces in the theme's colors (light or
+dark with the system). The Single bar floats 10 dp above the bottom edge, 10 dp from the sides, 56 dp tall with 16 dp corners and a
+short shadow: Back, Home and Overview in one pill at the left; the Start button (`ic_taskbar_all_apps_start`, a 22 dp
+glyph on a rounded pill that takes the palette's accent container while the app list is open) and the apps at the center (30 dp icons in 46 dp buttons, the 3 buttons too, all on one center line:
 an open app has a short grey mark, the focused one a tile and a long mark in the accent color); the status icons in a
 pill, the time over the date and the notifications button with a count badge at the right. With two bars the top bar
 is solid, its items where they were (the status icons in a pill), and the taskbar (52 dp, edge to edge) has the apps

@@ -20,6 +20,9 @@ r_dir_file(hal_power_pc, sysfs)
 allow hal_power_pc sysfs:file w_file_perms;
 r_dir_file(hal_power_pc, sysfs_batteryinfo)
 allow hal_power_pc sysfs_batteryinfo:file w_file_perms;
+# /sys/power/mem_sleep: with S3 the bridges and the PMC stay awake on battery (DeviceTuning.cpp). Denied
+# on every start of the HAL (#230's logs); enforcing would read nothing and put them to sleep under S3.
+allow hal_power_pc sysfs_mem_sleep:file r_file_perms;
 
 # Settings' choices in, what this PC can do out.
 get_prop(hal_power_pc, pc_power_settings_prop)

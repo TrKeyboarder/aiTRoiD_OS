@@ -20,6 +20,9 @@ allowxperm pc_modemd usb_serial_device:chr_file ioctl { TCGETS TCSETS TCSETSW TC
 r_dir_file(pc_modemd, sysfs)
 r_dir_file(pc_modemd, sysfs_usb)
 r_dir_file(pc_modemd, sysfs_net)
+# cdc_ncm's rx_max of the modem's network interface (the USB device's sysfs, reached through
+# /sys/class/net): the Surface Go 2's modem needs its NTB input size sent again (ModemQuirks.cpp, #238).
+allow pc_modemd { sysfs sysfs_net }:file w_file_perms;
 
 # Addresses and the link state of wwan0 (rtnetlink).
 allow pc_modemd self:netlink_route_socket { create_socket_perms_no_ioctl nlmsg_read nlmsg_write };

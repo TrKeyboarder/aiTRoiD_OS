@@ -16,3 +16,18 @@ prebuilt_etc {
     sub_dir: "init",
     vendor: true,
 }
+
+// The Surface Go 2's Type Cover touchpad back in touchpad mode when it is left as a mouse (#238).
+sh_binary {
+    name: "pc-typecover.sh",
+    src: "pc-typecover.sh",
+    vendor: true,
+    required: ["pc-typecover.rc"],
+}
+
+prebuilt_etc {
+    name: "pc-typecover.rc",
+    src: "pc-typecover.rc",
+    sub_dir: "init",
+    vendor: true,
+}
