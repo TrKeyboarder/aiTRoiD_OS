@@ -5,7 +5,9 @@ An installed system updates from one file the person downloads and picks in the 
 
 - **Update** (`lineage-pc-update-VERSION-FLAVOR.tar`, published on SourceForge): a whole new system, kernel
   and initrd. Replaces the system on the next boot; the previous one stays as `system.old*` with its kernel
-  (`kernel.old`, `initrd.old.img`) behind the GRUB entry "previous system".
+  (`kernel.old`, `initrd.old.img`) behind the GRUB entry "previous system". When the new system does not finish
+  starting twice in a row, GRUB starts the previous one by itself and the System updates app offers to try again or
+  keep it (the start check: PcInstaller's README, "The start check").
 - **Patch** (`lineage-pc-patch-NAME.tar`, published on GitHub for an issue): a few files laid over the
   system (an overlay image), and optionally a kernel and/or initrd. Made for one build: it applies only to
   the build it names (`build`, the system's `ro.system.build.date.utc`). An update removes every patch (their fixes are in the new base).

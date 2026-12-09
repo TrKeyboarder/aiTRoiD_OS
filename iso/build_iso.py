@@ -44,12 +44,14 @@ VOLUME_ID = 'LINEAGE_PC'
 
 # The installed system's GRUB: loaded by shim from EFI/LineageOS on the ESP, it reads grub.cfg there
 # (written by pc-installd) and must read every file system an install folder may live on. Under Secure
-# Boot GRUB loads no module from disk, so every command its menus use is built in.
+# Boot GRUB loads no module from disk, so every command its menus use is built in. sleep: the start check's message
+# (an update that did not start, pc-installd's grubcfg.h) stays on screen; pc-installd only writes it for a GRUB
+# that has it.
 INSTALL_GRUB_PREFIX = '/EFI/LineageOS'
 BASE_GRUB_MODULES = ('part_gpt', 'part_msdos', 'fat', 'ext2', 'f2fs', 'btrfs', 'ntfs', 'exfat', 'iso9660',
                         'search', 'search_fs_file', 'search_fs_uuid', 'normal', 'linux', 'configfile', 'echo',
                         'test', 'all_video', 'efi_gop', 'gfxterm', 'font', 'gzio', 'xzio', 'zstd', 'reboot',
-                        'halt', 'chain', 'efifwsetup', 'loadenv')
+                        'halt', 'chain', 'efifwsetup', 'loadenv', 'sleep')
 # The installed GRUB also carries the menu's fonts in a memdisk (a tar built into the image): Secure Boot refuses a
 # font read from the disk, but the image is signed, so what is inside it loads (#203).
 INSTALL_GRUB_MODULES = BASE_GRUB_MODULES + ('memdisk', 'tar', 'gfxmenu', 'png')
