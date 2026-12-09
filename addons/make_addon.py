@@ -118,6 +118,8 @@ GOOGLEBOOK_DEFAULTS = _same_path("product/etc/preferred-apps/google-desktop.xml"
 # viewer instead of PcViewer (editions/).
 EDITION_FILES = [
     ("editions/overlay-config-google.xml", "system/overlay/config/config.xml"),
+    ("editions/privapp-permissions-pc-deskclock.xml",
+     "system/product/etc/permissions/privapp-permissions-pc-deskclock.xml"),
 ]
 
 GOOGLE_FILES = [
