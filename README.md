@@ -138,7 +138,7 @@ device/pc/pc_x86_64/secureboot/fetch_shim.sh          # -> out/secureboot/shim
 # libclc22-spirv spirv-llvm-translator22-devel on Fedora 45)
 meson setup ... external/mesa3d  # see "Mesa host tools" below
 device/pc/pc_x86_64/kernel/stage_firmware.sh          # /lib/firmware -> vendor/pc/firmware
-device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl and the FaceTime HD driver too)
+device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl, the FaceTime HD driver and the Surface IR camera driver too)
 source build/envsetup.sh && lunch lineage_pc_x86_64-cp2a-userdebug && m systemimage
 python3 device/pc/pc_x86_64/iso/build_iso.py out/lineage-pc.iso   # signs GRUB and the kernel with your key
 ```
@@ -1029,7 +1029,7 @@ Notes:
   the first boot of 20261204-1506, `surface_serial_hub` failed with `failed to setup IRQ` and the keyboard, touchpad and battery were
   missing until a rebind (not seen again). With iptsd's defaults the finger dropped out every few mm; the reporter's config is now the
   `surface-pro-9.conf` preset (`045E:0C52`, not tested yet). Camera, open: the rear OV13858 delivers real frames, the front OV5693
-  streamed with a "Frame sync error" on every frame and no frame at all with a continuous clock, the IR camera (SMO55F0) has no driver, and there is no camera HAL for the IPU6 (#19,
+  streamed with a "Frame sync error" on every frame and no frame at all with a continuous clock, the IR camera (SMO55F0) has ST's driver now (see below, not tested in a build yet), and there is no camera HAL for the IPU6 (#19,
   #130). Battery health, temperature and a charge limit are not reported. `Nl80211Native` lists no 6 GHz channels (not tested further).
 - **Surface Pro 9**: its IPU6 loaded, but the camera sensors (front OV5693 as `OVTI5693`, rear OV13858 as
   `OVTID858`) were not in ipu-bridge's list, so no sensor was connected. `kernel/patches/0020` to `0022` add the
@@ -1040,6 +1040,18 @@ Notes:
   continuous clock no frame arrived ("stream stop time out"). The continuous clock is gone again; `0008` now gates
   the clock lane and keeps the bus in LP-11 between packets (`0x4800` = `0x24`, as ov5640 and the Windows driver's
   `0x2d`), not tested yet.
+- **Surface Pro 9 IR camera** (#228): the Windows Hello camera is an ST VD55G0 (ACPI `SMO55F0`, I2C `0x60`, one CSI-2
+  lane on port 3, powered by `INT3472:01`), 640x600 mono with near infrared. XCraftTM got it streaming with ST's
+  out-of-tree driver and a patch of his: ACPI match, INT3472's supply names (`avdd`, `dovdd`), the IR emitter on the
+  sensor's GPIO1 (strobe; `V4L2_CID_FLASH_LED_MODE` = Flash turns it on, the `leds` and `led_ctrl` module parameters
+  change the GPIOs and the strobe mode), exposure capped at 60% of the frame while the emitter is on (it switches
+  itself off above about 70%), and RAW10 by default (RAW8 overflows the IPU6 CSI-2 FIFO on every frame).
+  `kernel/patches/0029` adds the sensor to ipu-bridge (one lane, 402 MHz) and `kernel/build_vd55g0.sh` builds
+  `vd55g0.ko` from our fork [mateusseiboth/vd55g0-linux-driver](https://github.com/mateusseiboth/vd55g0-linux-driver)
+  (branch `surface-pro-9`: his patch, plus a probe that waits for ipu-bridge's endpoint, since ueventd can load the
+  sensor driver before the IPU's). ueventd loads it by its ACPI alias. On his Surface with Linux 7.2.15: `Y10`
+  640x600 at 47 fps, no CSI-2 errors, and an evenly lit face in a dark room with the emitter on. Like the other
+  cameras it is a V4L2 device only, with no camera HAL for the IPU6 (#19); it could serve a face unlock later.
 - **Surface Laptop Go 2**: multi-touch, the hotkeys, the lid, sound and the camera work, and the battery lasts well.
   Videos play well in the YouTube app, the browser and from files. In Call of Duty Mobile the touch screen counts as an external
   controller (touch works, its on-screen controls hide), and the game stutters for about a minute when the CPU
@@ -1370,6 +1382,7 @@ Not started, in rough order:
 | `modem/` | `pc-modemd` (the WWAN modem's daemon: MBIM data session, GNSS strategies), `android.hardware.gnss-service.pc` (the GNSS HAL) and `PcModem` (the app that gives Android the modem's network) |
 | `kernel/build_wl.sh` | builds Broadcom's `wl` against the kernel and installs it, signed, with the in-tree modules |
 | `kernel/build_facetimehd.sh` | clones patjak's `facetimehd` at a pinned commit, builds it against the kernel and installs it, signed, with the in-tree modules |
+| `kernel/build_vd55g0.sh` | clones ST's `vd55g0` driver (the Surface Pro 9 IR camera) from our fork at a pinned commit, builds it against the kernel and installs it, signed, with the in-tree modules |
 | `audio/`, `wifi/`, `camera/` | HAL configuration; `wifi/pc-radios.sh` turns Wi-Fi back on when a laptop's Wi-Fi key lifts the radio's hardware block (Android does not follow rfkill) |
 | `sepolicy/` | vendor policy, and system_ext policy in `sepolicy/public` and `sepolicy/private` (SELinux is permissive while it is completed) |
 
@@ -1590,6 +1603,7 @@ license (see Credits).
   - `camera/external_camera_config.xml` comes from BlissOS's [device/generic/common](https://github.com/BlissOS/device_generic_common).
   - The [minigbm](https://github.com/mateusseiboth/android_external_minigbm) and [aospext](https://github.com/mateusseiboth/android_glodroid_aospext) forks come from android-generic.
 - [facetimehd](https://github.com/patjak/facetimehd) by Patrik Jakobsson and contributors (GPL-2.0): the FaceTime HD camera driver, built by `kernel/build_facetimehd.sh`; [facetimehd-firmware](https://github.com/patjak/facetimehd-firmware): where the offsets and checksums of Apple's firmware and sensor files in `rootdir/pc-facetimehd-firmware.sh` come from. The firmware is Apple's and is downloaded from Apple, never shipped.
+- [vd55g0-linux-driver](https://github.com/STMicroelectronics/vd55g0-linux-driver) by STMicroelectronics (GPL-2.0): the VD55G0 sensor driver of the Surface Pro 9 IR camera, built by `kernel/build_vd55g0.sh` from our fork; its Surface support (ACPI, supplies, IR emitter, RAW10) is XCraftTM's patch from #228.
 - [Android-x86](https://www.android-x86.org): the original Android-on-PC work, including installing into a folder and booting through GRUB.
 - [GloDroid](https://github.com/GloDroid): aospext (Mesa built inside the Android build) and minigbm's gbm_mesa backend.
 - The [Android Virtualization Framework](https://source.android.com/docs/core/virtualization) and [crosvm](https://crosvm.dev): the Linux terminal and its VM.
