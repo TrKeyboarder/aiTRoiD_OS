@@ -20,3 +20,6 @@ subsystem usbmisc
     devname uevent_devname
     dirname /dev
 /dev/cdc-wdm*             0660   root       root
+
+# Linux containers mount FUSE (AppImages, sshfs) through /dev/fuse, which they see with the host mode.
+/dev/fuse                 0666   root       root
