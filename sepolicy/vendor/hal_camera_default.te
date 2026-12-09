@@ -2,3 +2,6 @@
 # allocator and the AIDL mapper, both looked up in servicemanager.
 hal_client_domain(hal_camera_default, hal_graphics_allocator)
 allow hal_camera_default hal_graphics_mapper_service:service_manager find;
+
+# libcamera's HAL (#130): the software ISP allocates its frames from the system dma-buf heap.
+allow hal_camera_default dmabuf_system_heap_device:chr_file r_file_perms;

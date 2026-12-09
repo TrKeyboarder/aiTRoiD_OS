@@ -13,6 +13,10 @@
 
   <!-- Builds Mesa (and other meson projects) inside the Android build (GloDroid aospext). -->
   <project path="glodroid/aospext" name="android_glodroid_aospext" remote="pc" revision="lineage-24.0" />
+  <!-- Cameras behind an Intel IPU6 (#130): upstream libcamera (simple pipeline, software ISP, Android camera HAL), built
+       by aospext; AOSP's external/libcamera is ChromeOS' older copy, without the software ISP. Our changes are patches
+       in camera/libcamera/patches, applied at build time (our fork of git.libcamera.org, branch lineage-pc, has them as commits). -->
+  <project path="external/libcamera-upstream" name="libcamera" remote="pc" revision="refs/tags/v0.8.0" />
 
   <!-- Desktop UI (Googlebook-like): WM Shell/SystemUI and Launcher3 changes, overlays and flags. -->
   <remove-project name="LineageOS/android_frameworks_base" />

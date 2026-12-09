@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Wed, 9 Dec 2026 15:20:36 -0400
+Subject: [PATCH 1/6] pipeline: simple: let the configuration file prefer
+ unpacked Bayer
+
+When the capture device offers a Bayer format both CSI-2 packed and
+unpacked, the simple pipeline handler picks packed. On the Surface Pro 9
+(Intel IPU6 ISYS with an OV13858 and an OV5693) the packed formats run
+into "csi2 ... Transfer FIFO overflow" in the binned modes, while the
+unpacked ones stream fine (tested by XCraftTM with the software ISP at
+1080p, about 21.5 fps).
+
+Add a bayer_packing option to the supported_devices entries of the
+configuration file, "packed" (the default) or "unpacked".
+
+Reported in issue #130 of android_device_pc_x86_64.
+---
+ Documentation/runtime_configuration.rst  |  8 ++++++++
+ src/libcamera/pipeline/simple/simple.cpp | 25 +++++++++++++++++++++++-
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/Documentation/runtime_configuration.rst b/Documentation/runtime_configuration.rst
+index a71b715..b6da2b0 100644
+--- a/Documentation/runtime_configuration.rst
++++ b/Documentation/runtime_configuration.rst
+@@ -46,6 +46,7 @@ file structure:
+         supported_devices:
+           - driver: # driver name, e.g. `mxc-isi`
+             software_isp: # true/false
++            bayer_packing: # packed/unpacked
+     software_isp:
+       copy_input_buffer: # true/false
+       measure:
+@@ -157,6 +158,13 @@ pipelines.simple.supported_devices.driver, pipelines.simple.supported_devices.so
+ 
+    Example `software_isp` value: ``true``
+ 
++pipelines.simple.supported_devices.bayer_packing
++   When the capture device offers a Bayer format both CSI-2 packed and
++   unpacked, pick ``packed`` (the default) or ``unpacked``. Some receivers
++   overflow on packed formats.
++
++   Example value: ``unpacked``
++
+ software_isp.copy_input_buffer
+    Define whether input buffers should be copied into standard (cached)
+    memory in software ISP. This is done by default to prevent very slow
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index 35e0664..f204e57 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -430,6 +430,7 @@ public:
+ 	V4L2Subdevice *subdev(const MediaEntity *entity);
+ 	std::shared_ptr<MediaDevice> converter() { return converter_; }
+ 	bool swIspEnabled() const { return swIspEnabled_; }
++	bool preferPackedBayer() const { return preferPackedBayer_; }
+ 
+ protected:
+ 	int queueRequestDevice(Camera *camera, Request *request) override;
+@@ -463,6 +464,7 @@ private:
+ 
+ 	std::shared_ptr<MediaDevice> converter_;
+ 	bool swIspEnabled_ = false;
++	bool preferPackedBayer_ = true;
+ };
+ 
+ /* -----------------------------------------------------------------------------
+@@ -1237,7 +1239,12 @@ CameraConfiguration::Status SimpleCameraConfiguration::validate()
+ 	 * the CSI receives sometimes hands over corrupt frames. With unpacked
+ 	 * formats this causes OOB array accesses in the software ISP, due to
+ 	 * some of the unused high bits being 1 in these corrupt frames.
++	 *
++	 * The configuration file can ask for unpacked formats instead, for
++	 * receivers that overflow on packed ones (the IPU6 ISYS with some
++	 * sensors: "Transfer FIFO overflow" in the binned modes).
+ 	 */
++	const bool preferPacked = data_->pipe()->preferPackedBayer();
+ 	const SimpleCameraData::Configuration *maxPipeConfig = nullptr;
+ 	pipeConfig_ = nullptr;
+ 
+@@ -1261,8 +1268,11 @@ CameraConfiguration::Status SimpleCameraConfiguration::validate()
+ 		    maxOutputSize.height >= maxProcessedStreamSize.height &&
+ 		    captureSize.width >= maxRawStreamSize.width &&
+ 		    captureSize.height >= maxRawStreamSize.height) {
++			const bool betterPacking = preferPacked
++							   ? !curCfgPacked && newCfgPacked
++							   : curCfgPacked && !newCfgPacked;
+ 			if (!pipeConfig_ || captureSize < pipeConfig_->captureSize ||
+-			    (captureSize <= pipeConfig_->captureSize && !curCfgPacked && newCfgPacked))
++			    (captureSize <= pipeConfig_->captureSize && betterPacking))
+ 				pipeConfig_ = pipeConfig;
+ 		}
+ 
+@@ -1938,6 +1948,19 @@ bool SimplePipelineHandler::matchDevice(std::shared_ptr<MediaDevice> media,
+ 		if (name != info.driver)
+ 			continue;
+ 
++		std::optional<std::string> packing = entry["bayer_packing"].get<std::string>();
++		if (packing) {
++			if (*packing == "unpacked")
++				preferPackedBayer_ = false;
++			else if (*packing == "packed")
++				preferPackedBayer_ = true;
++			else
++				LOG(SimplePipeline, Warning)
++					<< "Unknown bayer_packing \"" << *packing
++					<< "\" for " << info.driver
++					<< ", expected \"packed\" or \"unpacked\"";
++		}
++
+ 		swIspEnabled = entry["software_isp"].get<bool>();
+ 		if (swIspEnabled) {
+ 			LOG(SimplePipeline, Debug)

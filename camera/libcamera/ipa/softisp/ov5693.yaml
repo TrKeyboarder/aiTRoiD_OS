@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: CC0-1.0
+# Software ISP tuning of the OV5693 (front camera of the Surface Pro 9, #130). A first, uncalibrated one: the black
+# level comes from libcamera's OV5693 sensor helper, grey-world white balance, no colour matrix yet.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+  - Awb:
+  - Adjust:
+  - Agc:
+...

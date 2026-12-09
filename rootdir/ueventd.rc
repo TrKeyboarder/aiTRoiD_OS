@@ -7,6 +7,9 @@ modalias_handling enabled
 /dev/rfkill               0660   bluetooth  bluetooth
 # USB webcams: the external camera HAL runs as cameraserver, in the group camera.
 /dev/video*               0660   system     camera
+# Cameras behind an IPU6: libcamera (in the camera HAL, cameraserver) walks the media graph and sets up the sensor.
+/dev/media*               0660   system     camera
+/dev/v4l-subdev*          0660   system     camera
 
 # Brightness: the composer (drm_hwcomposer, user system) writes the panel's backlight itself.
 /sys/class/backlight/*    brightness    0664   system     system

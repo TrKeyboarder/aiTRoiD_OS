@@ -53,6 +53,52 @@ BOARD_MESA3D_MESON_ARGS := \
     -Dintel-rt=disabled \
     -Dallow-kcmp=enabled
 
+# Cameras behind an Intel IPU6 (Surface Pro 9: OV5693, OV13858, VD55G0): upstream libcamera (external/libcamera-upstream,
+# v0.8.0) with its simple pipeline, software ISP and Android camera HAL, built by aospext. Our changes are the patches
+# in camera/libcamera/patches, applied to aospext's copy of the source. Left out while the project is not synced.
+# Host tools: python3 with jinja2, ply and yaml (code generators), openssl (signs the IPA module).
+ifneq ($(wildcard external/libcamera-upstream/meson.build),)
+BOARD_BUILD_AOSPEXT_LIBCAMERA := true
+BOARD_LIBCAMERA_SRC_DIR := external/libcamera-upstream
+BOARD_LIBCAMERA_PATCHES_DIRS := device/pc/pc_x86_64/camera/libcamera/patches
+BOARD_LIBCAMERA_PIPELINES := simple
+BOARD_LIBCAMERA_IPAS := softisp
+BOARD_LIBCAMERA_SHARED_LIBRARIES := libc libc++ libdl liblog libcutils libutils libhardware libui libcamera_metadata \
+    libexif libjpeg libyuv libevent libcrypto
+BOARD_LIBCAMERA_STATIC_LIBRARIES := libyaml
+BOARD_LIBCAMERA_PKGCONFIGS := dl libexif libjpeg libyuv libevent_pthreads libcrypto yaml-0.1 libhardware libui \
+    libcamera_metadata
+# android_platform=aosp: buffers through libui's gralloc allocator and mapper (camera/libcamera/patches/0004).
+BOARD_LIBCAMERA_EXTRA_MESON_ARGS := \
+    -Dandroid=enabled \
+    -Dandroid_platform=aosp \
+    -Dudev=disabled \
+    -Dtracing=disabled \
+    -Dv4l2=disabled \
+    -Dgstreamer=disabled \
+    -Dqcam=disabled \
+    -Dpycamera=disabled \
+    -Ddocumentation=disabled \
+    -Dsoftisp-gpu=disabled \
+    -Dlibdw=disabled \
+    -Dlibunwind=disabled \
+    -Dcam-output-kms=disabled \
+    -Dcam-output-sdl2=disabled \
+    -Dapps-output-dng=disabled \
+    -Drpi-awb-nn=disabled
+# The HAL and the IPA link to the sonames (libcamera.so.0.8). The IPA module and its signature go in as they are
+# (libetc): stripping the module would break the signature, and libcamera would then run it in a separate process.
+BOARD_LIBCAMERA_TARGETS := \
+    lib:libcamera.so::libcamera:.so.0.8 \
+    lib:libcamera-base.so::libcamera-base:.so.0.8 \
+    bin:cam::libcamera-cam:
+BOARD_LIBCAMERA_EXTRA_TARGETS := \
+    lib:libcamera-hal.so:hw:camera.libcamera: \
+    libetc:libcamera/ipa/ipa_softisp.so:libcamera/ipa:ipa_softisp.so: \
+    libetc:libcamera/ipa/ipa_softisp.so.sign:libcamera/ipa:ipa_softisp.so.sign: \
+    bin:libcamera/softisp_ipa_proxy:libcamera:softisp_ipa_proxy:
+endif
+
 BOARD_VENDOR_SEPOLICY_DIRS += device/pc/pc_x86_64/sepolicy/vendor
 BOARD_VENDOR_SEPOLICY_DIRS += device/pc/pc_x86_64/codec2/service/sepolicy
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcInstaller/installd/sepolicy/private
