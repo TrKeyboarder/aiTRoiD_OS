@@ -1045,6 +1045,61 @@ static void read_file(const char *path, char *out, size_t len)
 		close(fd);
 }
 
+/* ---- patches made for another build ------------------------------------------------------- */
+
+#define SYSTEM_BUILD_KEY "\nro.system.build.date.utc="
+#define PATCH_BUILD_KEY "\"build\""
+
+/* A patch replaces files of one build (patches/NAME.json, "build": its ro.system.build.date.utc). Over another
+ * build its files mix with the new ones: a services.jar from 20261208-0310 over 20261208-1904 made
+ * system_server abort at every start, a boot loop (#232). Such a patch stays on disk and is left out. */
+static void read_patch_build(const char *root, const char *image, char *out, size_t len)
+{
+	static char json[16384];
+	char path[PATH_MAX * 2];
+	snprintf(path, sizeof path, "%s/%.*s.json", root, (int)(strlen(image) - 4), image);
+	read_file(path, json, sizeof json);
+	const char *value = strstr(json, PATCH_BUILD_KEY);
+	out[0] = 0;
+	if (!value)
+		return;
+	value += strspn(value + strlen(PATCH_BUILD_KEY), " \t\n:") + strlen(PATCH_BUILD_KEY);
+	if (*value++ != '"')
+		return;
+	size_t n = strcspn(value, "\"");
+	snprintf(out, len, "%.*s", (int)(n < len ? n : len - 1), value);
+}
+
+static void read_mounted_system_build(char *out, size_t len)
+{
+	static char props[65536];
+	read_file(SYSTEM_MOUNT "/system/build.prop", props, sizeof props);
+	const char *value = strstr(props, SYSTEM_BUILD_KEY);
+	out[0] = 0;
+	if (!value)
+		return;
+	value += strlen(SYSTEM_BUILD_KEY);
+	size_t n = strcspn(value, "\n");
+	snprintf(out, len, "%.*s", (int)(n < len ? n : len - 1), value);
+}
+
+static void drop_foreign_patches(struct plan *p)
+{
+	char system_build[32], patch_build[32];
+	read_mounted_system_build(system_build, sizeof system_build);
+	for (int i = 0; i < p->patch_count;) {
+		read_patch_build(p->root, p->addons[i], patch_build, sizeof patch_build);
+		if (system_build[0] && !strcmp(patch_build, system_build)) {
+			i++;
+			continue;
+		}
+		say("%s left out: made for build %s, this system is %s", p->addons[i], patch_build, system_build);
+		memmove(p->addons[i], p->addons[i + 1], sizeof p->addons[0] * (size_t)(p->addon_count - i - 1));
+		p->patch_count--;
+		p->addon_count--;
+	}
+}
+
 /* The Android root: the system itself, or with add-ons an overlay of them over it. An add-on that
  * does not mount is left out (with the ones after it), so a bad one never keeps Android from booting. */
 static void unmount_layers(int count)
@@ -1064,6 +1119,7 @@ static int mount_root(struct plan *p)
 	mkdir(ADDON_MOUNT, 0755);
 	if (mount_kind(p->system_kind, p->root, p->system, SYSTEM_MOUNT, MS_RDONLY))
 		return -1;
+	drop_foreign_patches(p);
 	/* The patches go in all together or not at all; an add-on that does not mount is left out alone. */
 	int mounted = 0;
 	for (int i = 0; i < p->addon_count; i++) {

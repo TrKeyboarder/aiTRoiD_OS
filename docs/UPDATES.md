@@ -86,7 +86,10 @@ when it has microG's GmsCore without it, `none` otherwise. An update of another 
 | `patches/NAME.img` | pc-installd (patch) | a patch's overlay image |
 | `patches/NAME.json` | pc-installd (patch) | that patch's manifest, plus `"replaced_kernel"`/`"replaced_initrd"` |
 
-pc-init lays `patches/*.img` (name order, the first on top) over the add-ons and the system. On the boot
+pc-init lays `patches/*.img` (name order, the first on top) over the add-ons and the system, except a patch whose
+`NAME.json` names another build than the system's `ro.system.build.date.utc`: that one stays on disk and is left out
+(#232). The previous system never gets the patches, and pc-installd refuses a patch while it runs (`wrong_base`): the
+patch would land on the newer system. On the boot
 after an update it shows the update screen while it renames `system.new*` into place (`pc_init.c`,
 `apply_staged_update`).
 
