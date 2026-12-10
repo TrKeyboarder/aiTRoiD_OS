@@ -55,12 +55,22 @@ android_app_import {
     preprocessed: true,
     product_specific: true,
     privileged: false,
+    // The <uses-library> tags of its manifest, all optional (the check compares them with the build).
+    optional_uses_libs: [
+        "com.google.android.wearable",
+        "wear-sdk",
+        "androidx.window.extensions",
+        "androidx.window.sidecar",
+    ],
 }
 
 android_app_import {
     name: "PcEspeak",
     apk: "espeak.apk",
     preprocessed: true,
+    // Its manifest has extractNativeLibs=true, so its JNI libraries stay compressed: the preprocessed check wants
+    // them stored.
+    skip_preprocessed_apk_checks: true,
     product_specific: true,
     privileged: false,
 }
