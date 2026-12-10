@@ -217,16 +217,23 @@ constexpr std::array<LimitProps, 2> kLimitProps = {{
 
 void Controller::publishPowerLimits() {
     for (const LimitProps& props : kLimitProps) {
-        const std::optional<WattRange> range =
+        std::optional<WattRange> range =
                 powerLimits_ ? powerLimits_->range(props.limit) : std::nullopt;
         if (!range && GetProperty(props.rangeProp, "").empty()) continue;
-        setIfChanged(props.rangeProp,
-                     range ? std::to_string(range->min) + "," + std::to_string(range->max) : "");
         // The firmware's value, kept for the whole boot even if the HAL restarts after a change.
         const std::optional<int> now = powerLimits_ ? powerLimits_->current(props.limit) : std::nullopt;
         if (now && GetProperty(props.firmwareProp, "").empty()) {
             android::base::SetProperty(props.firmwareProp, std::to_string(*now));
         }
+        // The range reaches the firmware's value: RAPL's maximum is the TDP or, without one,
+        // twice the limit in force, which a low battery limit had lowered. A Dell Latitude 7490
+        // (PL1 22 W, PL2 44 W from the firmware) offered 5 to 15 W and, once on 5 W, 5 to 10 W
+        // for the boost.
+        int firmware = 0;
+        android::base::ParseInt(GetProperty(props.firmwareProp, ""), &firmware);
+        if (range) range->max = std::max(range->max, firmware);
+        setIfChanged(props.rangeProp,
+                     range ? std::to_string(range->min) + "," + std::to_string(range->max) : "");
     }
 }
 

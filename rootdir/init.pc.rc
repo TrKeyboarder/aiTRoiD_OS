@@ -133,6 +133,19 @@ on post-fs-data && property:ro.boot.pc.adb=1
     setprop persist.sys.usb.config adb
     setprop service.adb.tcp.port 5555
 
+# Wireless debugging (Developer options, which Shizuku pairs through) is served by adbd, which init.usb.rc
+# starts only for USB debugging and stops while the USB configuration is none, as it always is on a PC. With
+# only Wireless debugging on, adbd never ran after a reboot: the switch stayed on with no address or pairing
+# code, and AdbDebuggingManager retried the adbd socket every second (Dell Latitude 7490). AdbService starts
+# and stops adbd when the switch changes; this covers the boot and a USB configuration that drops to none.
+on property:sys.usb.config=none && property:persist.adb.tls_server.enable=1
+    start adbd
+
+# init.usb.configfs.rc (a PC with a USB device port) stops it after the action above: it starts
+# again once the boot completed.
+on property:sys.boot_completed=1 && property:persist.adb.tls_server.enable=1
+    start adbd
+
 # The Play Store out of the headless system user on installs made before it was left out (#123,
 # pc-headless-apps.sh).
 on property:sys.boot_completed=1 && property:ro.fw.mu.headless_system_user=true
