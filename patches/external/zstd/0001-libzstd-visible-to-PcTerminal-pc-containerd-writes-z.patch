@@ -1,0 +1,26 @@
+From 8f2b8c496a67dc2f8afb024cb1a56a226c472a81 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Thu, 10 Dec 2026 12:02:38 -0400
+Subject: [PATCH] libzstd: visible to PcTerminal (pc-containerd writes zstd
+ backups)
+
+Change-Id: Ie24bcceb085676d28b3e8c271a4e23026a107b27
+---
+ Android.bp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Android.bp b/Android.bp
+index 51f5d11..795878a 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -81,6 +81,7 @@ cc_library {
+         "//external/squashfs-tools/squashfs-tools:__subpackages__",
+         "//external/stg:__subpackages__",
+         "//frameworks/libs/binary_translation/tools:__subpackages__",
++        "//packages/apps/PcTerminal:__subpackages__", // pc-containerd: zstd backups of containers
+         "//packages/modules/adb:__subpackages__",
+         "//packages/modules/Connectivity/bpf/loader", // For standalone 'netbpfloader' cli test util
+         "//system/logging/logd:__subpackages__",
+-- 
+2.56.0
+

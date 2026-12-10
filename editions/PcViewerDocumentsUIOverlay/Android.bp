@@ -1,0 +1,4 @@
+// The microG edition's quick viewer of DocumentsUI: PcViewer. Enabled by overlay-config.xml.
+runtime_resource_overlay {
+    name: "PcViewerDocumentsUIOverlay",
+}

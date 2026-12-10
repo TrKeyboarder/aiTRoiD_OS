@@ -1,0 +1,17 @@
+# pc-oled.sh (lights/): starts pc-oled-brightness on the Samsung Galaxy Book 12, whose OLED panel takes its
+# brightness through DisplayPort AUX writes (/dev/drm_dp_auxN) instead of the backlight class.
+type pc_oled, domain;
+type pc_oled_exec, exec_type, vendor_file_type, file_type;
+type pc_oled_device, dev_type;
+
+init_daemon_domain(pc_oled)
+
+allow pc_oled vendor_shell_exec:file rx_file_perms;
+allow pc_oled vendor_toolbox_exec:file rx_file_perms;
+allow pc_oled pc_oled_exec:file rx_file_perms;
+
+allow pc_oled device:dir search;
+allow pc_oled pc_oled_device:chr_file rw_file_perms;
+
+# /sys/class/dmi/id (the model) and /sys/class/backlight/*/brightness (the value to send).
+r_dir_file(pc_oled, sysfs)

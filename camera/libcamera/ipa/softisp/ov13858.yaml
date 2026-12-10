@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: CC0-1.0
+# Software ISP tuning of the OV13858 (rear camera of the Surface Pro 9, #130). A first, uncalibrated one: black level
+# from the sensor (0x40 at 10 bits, in 16 bits here), grey-world white balance, no colour matrix yet. The matrix comes
+# once XCraftTM's reference frames are measured; the Ccm algorithm costs CPU, so it stays off until then.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+  - Adjust:
+  - Agc:
+...

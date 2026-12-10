@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Wed, 9 Dec 2026 15:20:59 -0400
+Subject: [PATCH 2/6] software_isp: clear the unused high bits of unpacked
+ samples
+
+Unpacked 10- and 12-bit Bayer samples sit in 16 bits, and the CPU
+debayer and statistics use them as lookup table indexes. A corrupt frame
+from the IPU6 ISYS can have the unused high bits set, which reads past
+the end of the tables; this is why the simple pipeline handler prefers
+packed formats.
+
+Clear those bits in the line copies the debayer threads make (the
+default, software_isp.copy_input_buffer), so that unpacked formats are
+safe on receivers that need them.
+
+Reported in issue #130 of android_device_pc_x86_64.
+---
+ src/libcamera/software_isp/debayer_cpu.cpp | 27 ++++++++++++++++++++++
+ src/libcamera/software_isp/debayer_cpu.h   |  1 +
+ 2 files changed, 28 insertions(+)
+
+diff --git a/src/libcamera/software_isp/debayer_cpu.cpp b/src/libcamera/software_isp/debayer_cpu.cpp
+index 91867ba..9a3da99 100644
+--- a/src/libcamera/software_isp/debayer_cpu.cpp
++++ b/src/libcamera/software_isp/debayer_cpu.cpp
+@@ -49,6 +49,7 @@ private:
+ 	void setupInputMemcpy(const uint8_t *linePointers[]);
+ 	void shiftLinePointers(const uint8_t *linePointers[], const uint8_t *src);
+ 	void memcpyNextLine(const uint8_t *linePointers[]);
++	void maskSamples(std::vector<uint8_t> &line);
+ 	void process2(uint32_t frame, const uint8_t *src, uint8_t *dst);
+ 	void process4(uint32_t frame, const uint8_t *src, uint8_t *dst);
+ 
+@@ -675,6 +676,18 @@ int DebayerCpu::configure(const StreamConfiguration &inputCfg,
+ 
+ 	ccmEnabled_ = ccmEnabled;
+ 
++	/*
++	 * Unpacked 10- and 12-bit samples sit in 16 bits whose high bits are
++	 * zero, and the debayer and statistics code index lookup tables with
++	 * them. A corrupt frame (seen on the IPU6) may have those bits set:
++	 * clear them in the line copies before anything reads the samples.
++	 */
++	const BayerFormat inputBayerFormat = BayerFormat::fromPixelFormat(inputCfg.pixelFormat);
++	sampleMask_ = inputBayerFormat.packing == BayerFormat::Packing::None &&
++				      inputBayerFormat.bitDepth > 8
++			      ? (1u << inputBayerFormat.bitDepth) - 1
++			      : 0;
++
+ 	/*
+ 	 * Lookup tables must be initialized because the initial value is used for
+ 	 * the first two frames, i.e. until stats processing starts providing its
+@@ -779,6 +792,7 @@ void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
+ 		memcpy(lineBuffers_[i].data(),
+ 		       linePointers[i + 1] - lineBufferPadding_,
+ 		       lineBufferLength_);
++		maskSamples(lineBuffers_[i]);
+ 		linePointers[i + 1] = lineBuffers_[i].data() + lineBufferPadding_;
+ 	}
+ 
+@@ -807,11 +821,24 @@ void DebayerCpuThread::memcpyNextLine(const uint8_t *linePointers[])
+ 	memcpy(lineBuffers_[lineBufferIndex_].data(),
+ 	       linePointers[patternHeight] - lineBufferPadding_,
+ 	       lineBufferLength_);
++	maskSamples(lineBuffers_[lineBufferIndex_]);
+ 	linePointers[patternHeight] = lineBuffers_[lineBufferIndex_].data() + lineBufferPadding_;
+ 
+ 	lineBufferIndex_ = (lineBufferIndex_ + 1) % (patternHeight + 1);
+ }
+ 
++void DebayerCpuThread::maskSamples(std::vector<uint8_t> &line)
++{
++	const uint16_t mask = debayer_->sampleMask_;
++
++	if (!mask)
++		return;
++
++	uint16_t *samples = reinterpret_cast<uint16_t *>(line.data());
++	for (size_t i = 0; i < line.size() / sizeof(uint16_t); i++)
++		samples[i] &= mask;
++}
++
+ /**
+  * \brief Process part of the image assigned to this debayer thread
+  * \param[in] frame The frame number
+diff --git a/src/libcamera/software_isp/debayer_cpu.h b/src/libcamera/software_isp/debayer_cpu.h
+index ae57089..97ee6e9 100644
+--- a/src/libcamera/software_isp/debayer_cpu.h
++++ b/src/libcamera/software_isp/debayer_cpu.h
+@@ -156,6 +156,7 @@ private:
+ 	Rectangle window_;
+ 	std::unique_ptr<SwStatsCpu> stats_;
+ 	unsigned int xShift_; /* Offset of 0/1 applied to window_.x */
++	uint16_t sampleMask_ = 0; /* Valid bits of unpacked samples, 0 when packed or 8-bit */
+ 
+ 	static constexpr unsigned int kMinThreads = 1;
+ 	static constexpr unsigned int kMaxThreads = 8;

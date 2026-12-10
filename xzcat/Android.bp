@@ -1,0 +1,12 @@
+// xz decompression for pc-facetimehd-firmware.sh: toybox has no xz/xzcat. Built on liblzma (external/lzma).
+cc_binary {
+    name: "pc-xzcat",
+    vendor: true,
+    srcs: ["pc_xzcat.c"],
+    shared_libs: ["liblzma"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+}

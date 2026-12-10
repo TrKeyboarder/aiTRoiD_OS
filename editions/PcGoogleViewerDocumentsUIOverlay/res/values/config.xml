@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files opens documents in Google's Viewer with the folder's other files (quick view), as a Googlebook does. -->
+<resources>
+    <string name="trusted_quick_viewer_package" translatable="false">com.google.android.desktop.backpack.client</string>
+</resources>

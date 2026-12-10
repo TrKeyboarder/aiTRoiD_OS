@@ -1,0 +1,37 @@
+From: LineageOS for PCs (issue #236)
+Subject: [PATCH] HID: lenovo-go: leave the Legion Go 2 touchpad to hid-multitouch
+
+hid-lenovo-go matches every HID interface of the Legion Go 2 controller
+(17ef:61eb and the other Go 2 ids) and starts them all with
+HID_CONNECT_DEFAULT. One of them is the touchpad, a Windows Precision
+Touchpad (HID group MULTITOUCH_WIN_8, "hid:b0003g0004v000017EFp000061EB").
+Generic hid-input folds all its contacts into a single ABS_X/ABS_Y/BTN_TOUCH
+set ("Legion Controller Touchpad": BTN_0, BTN_TOUCH, ABS_X, ABS_Y, ABS_MISC,
+no ABS_MT_* and no INPUT_PROP_POINTER), so the empty contact slots of each
+report clear the touch again and the pad never moves the cursor.
+
+The driver only needs its configuration interface (IN endpoint 0x83). Reject
+the multitouch interface so the driver core hands it to hid-multitouch, which
+makes it a real touchpad. The keyboard and mouse collections of that
+interface stay as they were, through hid-multitouch's hid-input fallback.
+
+---
+diff --git a/drivers/hid/hid-lenovo-go.c b/drivers/hid/hid-lenovo-go.c
+--- a/drivers/hid/hid-lenovo-go.c
++++ b/drivers/hid/hid-lenovo-go.c
+@@ -2428,6 +2428,15 @@ static int hid_go_probe(struct hid_device *hdev, const struct hid_device_id *id)
+ 	if (!hid_is_usb(hdev))
+ 		return -EINVAL;
+ 
++	/*
++	 * The touchpad interface is a Windows Precision Touchpad. Generic hid-input folds its
++	 * contacts into one ABS_X/ABS_Y/BTN_TOUCH set and the pad never moves the cursor:
++	 * -ENODEV lets the driver core give it to hid-multitouch.
++	 */
++	if (hdev->group == HID_GROUP_MULTITOUCH_WIN_8 &&
++	    get_endpoint_address(hdev) != GO_GP_INTF_IN)
++		return -ENODEV;
++
+ 	hdev->quirks |= HID_QUIRK_INPUT_PER_APP | HID_QUIRK_MULTI_INPUT;
+ 
+ 	ret = hid_parse(hdev);

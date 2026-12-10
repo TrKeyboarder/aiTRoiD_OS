@@ -18,6 +18,9 @@ class DeviceTuning {
     // Applies the battery or the AC side to every knob present now, new devices included.
     void apply(bool onBattery);
 
+    // Lets PCI devices no driver is bound to sleep, whatever the power source.
+    static void suspendUnboundPci();
+
   private:
     struct Knob {
         std::string path;
@@ -28,6 +31,8 @@ class DeviceTuning {
     static std::vector<Knob> knobs();
     static void addPciDevices(std::vector<Knob>& knobs);
     static void addUsbDevices(std::vector<Knob>& knobs);
+    static void addUsbKeyboard(std::vector<Knob>& knobs, const std::string& entry,
+                               const std::vector<std::string>& entries);
     static void addSataHosts(std::vector<Knob>& knobs);
     void toBattery(const Knob& knob);
     void toAc(const Knob& knob);

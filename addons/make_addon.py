@@ -27,6 +27,7 @@ ANDROID = 17
 ARCH = "x86_64"
 FORMAT = 1
 LABEL = "u:object_r:system_file:s0"
+DEVICE = Path(__file__).resolve().parent.parent
 
 # What the public build's microG (vendor/partner_gms) puts in the system; Google's apps use the same
 # package names (com.google.android.gms, com.android.vending, com.google.android.gsf).
@@ -44,7 +45,99 @@ MICROG_PATHS = [
 
 # (path in the Google image, path in the add-on). GmsCore ships in the gmssystem APEX on Android 17;
 # it downloads its dynamic modules itself.
+# The Google apps edition browses with Google's Chrome for desktop, as a Googlebook does: our Chromium
+# goes away so Chrome is the only browser and the default one.
+CHROMIUM_PATHS = [
+    "system/product/app/PcChromium",
+]
+
+# Google's desktop Camera (com.google.android.desktop.camera) is the camera app there, as on a Googlebook:
+# Aperture and its lens launcher go away (#204). The microG edition keeps Aperture.
+APERTURE_PATHS = [
+    "system/product/app/Aperture",
+    "system/product/app/ApertureLensLauncher",
+]
+
+# The microG edition's screen reader and speech engine (a11y/): the Google apps edition has TalkBack and
+# Google's voice instead (#254).
+A11Y_PATHS = [
+    "system/product/app/PcBackTalk",
+    "system/product/app/PcEspeak",
+]
+
+
+def _same_path(*paths):
+    """(path in the Google image, path in the add-on) of files the add-on keeps where the image has them."""
+    return [(path, "system/" + path) for path in paths]
+
+
+# The Googlebook's own apps the Google apps edition takes instead of ours (#204), each with the open apps it
+# replaces, so there is one of each. The microG edition keeps the open ones. Every APK is one file (no splits),
+# with x86_64 code where it has native code, no static library to match, and Google's signature (the Play
+# Store updates them). Their runtime permissions are in default-permissions-google.xml and the Clock's
+# privileged ones in privapp-permissions-google-p.xml, both below.
+GOOGLEBOOK_APPS = {
+    "camera": {
+        "files": _same_path("product/app/AL_Camera/AL_Camera.apk",
+                            "product/etc/default-permissions/default-permissions-camera.xml"),
+        "hidden": APERTURE_PATHS + ["system/product/overlay/ApertureFrameworksBaseOverlay.apk"],
+    },
+    # Text (com.google.android.desktop.texteditor).
+    "text": {
+        "files": _same_path("product/app/TextEditor/TextEditor.apk"),
+        "hidden": ["system/product/app/PcTextEditor"],
+    },
+    # Calculator (com.google.android.calculator).
+    "calculator": {
+        "files": _same_path(
+            "product/app/CalculatorGooglePrebuilt_85011599/CalculatorGooglePrebuilt_85011599.apk"),
+        "hidden": ["system/product/app/ExactCalculator"],
+    },
+    # Clock (com.google.android.deskclock), privileged as on a Googlebook.
+    "clock": {
+        "files": _same_path(
+            "product/priv-app/DesktopPrebuiltDeskClockGoogle_76042530/DesktopPrebuiltDeskClockGoogle_76042530.apk"),
+        "hidden": ["system/product/app/DeskClock"],
+    },
+    # Calendar (com.google.android.calendar), with its own sync adapter.
+    "calendar": {
+        "files": _same_path("product/app/WorkspacePreloadsCalendar/WorkspacePreloadsCalendar.apk"),
+        "hidden": ["system/product/app/Etar"],
+    },
+    # Photos (com.google.android.apps.photos) is the gallery there.
+    "gallery": {
+        "files": _same_path("product/app/Photos/Photos.apk"),
+        "hidden": ["system/product/app/Glimpse", "system/product/overlay/GlimpseFrameworksBaseOverlay.apk"],
+    },
+    # Viewer (com.google.android.desktop.backpack.client) opens images, video, audio and PDF.
+    "viewer": {
+        "files": _same_path("product/app/Backpack/Backpack.apk"),
+        "hidden": ["system/product/app/PcViewer", "system/product/app/Camelot"],
+    },
+}
+
+# The Googlebook's default handlers: Viewer for images, video, audio and PDF, Text for text files. Android
+# applies them when a person is set up, PcPreferredApps (editions/) to the people set up before.
+GOOGLEBOOK_DEFAULTS = _same_path("product/etc/preferred-apps/google-desktop.xml")
+
+# Files of this tree that the Google apps edition puts in place of the microG edition's: (path in the device
+# tree, path in the add-on). The overlay config turns Google's Viewer on as the image editor and the quick
+# viewer instead of PcViewer (editions/).
+EDITION_FILES = [
+    ("editions/overlay-config-google.xml", "system/overlay/config/config.xml"),
+    ("editions/privapp-permissions-pc-deskclock.xml",
+     "system/product/etc/permissions/privapp-permissions-pc-deskclock.xml"),
+]
+
 GOOGLE_FILES = [
+    ("product/app/Chrome/Chrome.apk", "system/product/app/Chrome/Chrome.apk"),
+    ("product/app/TrichromeLibrary/TrichromeLibrary.apk",
+     "system/product/app/TrichromeLibrary/TrichromeLibrary.apk"),
+    *[file for app in GOOGLEBOOK_APPS.values() for file in app["files"]],
+    *GOOGLEBOOK_DEFAULTS,
+    # The screen reader and its voice, as on a Googlebook (#156).
+    ("product/app/talkback/talkback.apk", "system/product/app/talkback/talkback.apk"),
+    ("product/app/GoogleTTS/GoogleTTS.apk", "system/product/app/GoogleTTS/GoogleTTS.apk"),
     ("product/apex/com.google.android.gmssystem.prodvic.apex",
      "system/product/apex/com.google.android.gmssystem.apex"),
     ("system_ext/priv-app/GoogleServicesFramework/GoogleServicesFramework.apk",
@@ -67,6 +160,10 @@ GOOGLE_FILES = [
      "system/product/etc/default-permissions/default-permissions-google.xml"),
 ]
 
+# What the Google apps edition hides from the system: microG, our Chromium, BackTalk and eSpeak NG, and the open
+# apps the Googlebook's replace.
+GAPPS_HIDDEN = MICROG_PATHS + CHROMIUM_PATHS + A11Y_PATHS + [path for app in GOOGLEBOOK_APPS.values() for path in app["hidden"]]
+
 TITLES = {"google": "Google apps", "none": "No Google services"}
 
 
@@ -76,14 +173,14 @@ def none_entries():
 
 
 def google_entries(reference):
-    """(files to add, paths to hide) of the Google add-on, its files taken from reference."""
-    files = []
-    for source, dest in GOOGLE_FILES:
-        path = Path(reference) / source
-        if not path.is_file():
-            raise FileNotFoundError(path)
-        files.append((path, dest))
-    return files, list(MICROG_PATHS)
+    """(files to add, paths to hide) of the Google add-on: Google's files taken from reference, the edition's
+    own from this tree."""
+    sources = [(Path(reference) / source, dest) for source, dest in GOOGLE_FILES]
+    sources += [(DEVICE / source, dest) for source, dest in EDITION_FILES]
+    missing = [path for path, _ in sources if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(missing[0])
+    return sources, list(GAPPS_HIDDEN)
 
 
 def addon_manifest(name):

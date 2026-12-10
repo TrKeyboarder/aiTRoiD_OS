@@ -26,6 +26,9 @@
 
 #include <unistd.h>
 
+#include <chrono>
+#include <thread>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -155,8 +158,8 @@ void fillInfo(SensorInfo& info, int32_t handle, Sensor::SensorType type, const s
 class IioAccelerometer : public Sensor {
   public:
     IioAccelerometer(int32_t handle, ISensorsEventCallback* callback, const std::string& iioName,
-                     std::array<Channel, 3> axes, Matrix mount)
-        : Sensor(callback), mAxes(std::move(axes)), mMount(mount) {
+                     std::array<Channel, 3> axes, Matrix mount, std::string dir = "")
+        : Sensor(callback), mAxes(std::move(axes)), mMount(mount), mDir(std::move(dir)) {
         fillInfo(mSensorInfo, handle, SensorType::ACCELEROMETER, "Accelerometer (" + iioName + ")");
         mSensorInfo.maxRange = 4 * kStandardGravity;
         mSensorInfo.resolution = static_cast<float>(mAxes[0].scale);
@@ -188,9 +191,25 @@ class IioAccelerometer : public Sensor {
         });
     }
 
+    // A HID sensor hub streams reports at the rate it was given when the sensor powered on (about
+    // 120 a second on a Surface Pro 7), whatever the framework asks, and every report is an
+    // interrupt that keeps the package out of its deep states (#190). The driver's own
+    // sampling_frequency (Hz) follows the period the listeners asked for instead. A driver without
+    // that file (not a HID hub) is left alone.
+    void onSamplingPeriod(int64_t samplingPeriodNs) override {
+        if (mDir.empty() || samplingPeriodNs <= 0) return;
+        const long hertz = std::max(1L, std::lround(1e9 / static_cast<double>(samplingPeriodNs)));
+        for (const char* name : {"/in_accel_sampling_frequency", "/sampling_frequency"}) {
+            if (access((mDir + name).c_str(), W_OK) != 0) continue;
+            ::android::base::WriteStringToFile(std::to_string(hertz), mDir + name);
+            return;
+        }
+    }
+
   private:
     std::array<Channel, 3> mAxes;
     Matrix mMount;
+    std::string mDir;
     std::array<float, 3> mLast = {0, 0, 0};
 };
 
@@ -316,6 +335,48 @@ class IioLight : public OnChangeSensor {
     float mLast = 0;
 };
 
+// Where a HID sensor hub (the ISH of Intel laptops, a Surface's hub) lists its sensors, before their IIO
+// drivers have made the IIO devices.
+constexpr const char* kPlatformDevices = "/sys/bus/platform/devices";
+
+bool isHidSensorHubUp() {
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(kPlatformDevices, error)) {
+        if (entry.path().filename().string().rfind("HID-SENSOR-", 0) == 0) return true;
+    }
+    return false;
+}
+
+size_t countIioDevices() {
+    size_t count = 0;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(kIioDevices, error)) {
+        if (entry.path().filename().string().rfind("iio:device", 0) == 0) count++;
+    }
+    return count;
+}
+
+// The HAL starts long before vendor modules such as hid-sensor-accel-3d load and bind (the #174 laptop
+// had its IIO devices 0.6 s after the HAL listed none). When a HID sensor hub is there, wait for the
+// IIO devices to show up and stop changing. PCs without a hub do not wait.
+void waitForIioDevices() {
+    constexpr auto kStep = std::chrono::milliseconds(250);
+    constexpr auto kTimeout = std::chrono::seconds(10);
+    constexpr int kStableSteps = 6;
+    if (!isHidSensorHubUp()) return;
+    auto deadline = std::chrono::steady_clock::now() + kTimeout;
+    size_t last = 0;
+    int stable = 0;
+    while (std::chrono::steady_clock::now() < deadline) {
+        size_t count = countIioDevices();
+        stable = (count > 0 && count == last) ? stable + 1 : 0;
+        if (stable >= kStableSteps) return;
+        last = count;
+        std::this_thread::sleep_for(kStep);
+    }
+    ALOGW("IIO devices still changing after %lld s", static_cast<long long>(kTimeout.count()));
+}
+
 using NextHandle = std::function<int32_t()>;
 using Factory = std::function<std::shared_ptr<Sensor>(const std::string& dir, const std::string& name,
                                                       const NextHandle&, ISensorsEventCallback*)>;
@@ -330,7 +391,7 @@ std::shared_ptr<Sensor> makeAccelerometer(const std::string& dir, const std::str
     if (!x || !y || !z) return nullptr;
     return std::make_shared<IioAccelerometer>(nextHandle(), callback, name,
                                               std::array<Channel, 3>{*x, *y, *z},
-                                              readMountMatrix(dir, "accel"));
+                                              readMountMatrix(dir, "accel"), dir);
 }
 
 std::shared_ptr<Sensor> makeLight(const std::string& dir, const std::string& name,
@@ -391,6 +452,7 @@ const std::array<std::pair<const char*, Factory>, 5> kFactories = {{
 std::vector<std::shared_ptr<Sensor>> makeIioSensors(const std::function<int32_t()>& nextHandle,
                                                     ISensorsEventCallback* callback) {
     std::vector<std::shared_ptr<Sensor>> sensors;
+    waitForIioDevices();
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(kIioDevices, error)) {
         std::string dir = entry.path().string();

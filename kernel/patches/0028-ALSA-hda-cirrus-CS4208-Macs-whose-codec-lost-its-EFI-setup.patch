@@ -1,0 +1,92 @@
+From: LineageOS for PCs (issue #161)
+Subject: [PATCH] ALSA: hda/cirrus: CS4208 Macs whose codec lost its EFI setup
+
+Apple's EFI writes the CS4208's subsystem id (106b:xxxx) and its pin defaults
+at power-on, and the driver tells a Mac by that codec SSID: the PCH's PCI SSID
+is Intel's (8086:7270 on a MacBookAir7,2). When the controller is bound again
+after its runtime suspend, the codec has lost that setup and reads the chip's
+own values: SSID 1013:4208, four "speaker" pins 0x11-0x14 and analog mics on
+0x15/0x16. No fixup matches, GPIO0 (the speaker amplifier) is never driven,
+stereo goes to pin 0x11 and capture to 0x15, and both stay silent.
+
+Seen on a MacBookAir7,2: the first bind printed "picked fixup for codec SSID
+106b:0000" and parsed one speaker 0x12, Mic 0x18 and Internal Mic 0x1c (the
+mba6 layout); the bind 3 s later parsed line_outs=5 and the codec read
+Subsystem Id 0x10134208 with every GPIO disabled.
+
+When nothing matched (no model= and no SSID), pick the fixup from DMI on a Mac:
+mba6 (its pins, chained to GPIO0) on the MacBook Air 6,x and 7,x, and GPIO0,
+the default of the Apple codec SSID path, on any other Mac.
+
+Reported in issue #161 of android_device_pc_x86_64.
+
+--- a/sound/hda/codecs/cirrus/cs420x.c
++++ b/sound/hda/codecs/cirrus/cs420x.c
+@@ -5,6 +5,7 @@
+  * Copyright (c) 2009 Takashi Iwai <tiwai@suse.de>
+  */
+ 
++#include <linux/dmi.h>
+ #include <linux/init.h>
+ #include <linux/slab.h>
+ #include <linux/module.h>
+@@ -692,6 +693,51 @@
+ 	},
+ };
+ 
++/*
++ * Apple's EFI writes the codec SSID and the pin defaults at power-on. A codec that lost
++ * its power since then (the controller bound again after a runtime suspend) reads the
++ * chip's own values: SSID 1013:4208, four speaker pins and analog mics. No Apple fixup
++ * matches it and the speaker amplifier on GPIO0 stays off. On a Mac whose codec matched
++ * nothing, the fixup comes from DMI instead.
++ */
++#define CS4208_APPLE_DMI(product, fixup) {				\
++	.ident = product,						\
++	.matches = {							\
++		DMI_MATCH(DMI_SYS_VENDOR, "Apple"),			\
++		DMI_EXACT_MATCH(DMI_PRODUCT_NAME, product),		\
++	},								\
++	.driver_data = (void *)(fixup),					\
++}
++
++static const struct dmi_system_id cs4208_apple_dmi[] = {
++	CS4208_APPLE_DMI("MacBookAir6,1", CS4208_MBA6),
++	CS4208_APPLE_DMI("MacBookAir6,2", CS4208_MBA6),
++	CS4208_APPLE_DMI("MacBookAir7,1", CS4208_MBA6),
++	CS4208_APPLE_DMI("MacBookAir7,2", CS4208_MBA6),
++	{
++		.ident = "Apple",
++		.matches = { DMI_MATCH(DMI_SYS_VENDOR, "Apple") },
++		.driver_data = (void *)CS4208_GPIO0,
++	},
++	{} /* terminator */
++};
++
++static void cs4208_pick_dmi_fixup(struct hda_codec *codec)
++{
++	const struct dmi_system_id *dmi;
++
++	if (codec->fixup_id != HDA_FIXUP_ID_NOT_SET)
++		return;
++	dmi = dmi_first_match(cs4208_apple_dmi);
++	if (!dmi)
++		return;
++	codec->fixup_id = (long)dmi->driver_data;
++	codec->fixup_list = cs4208_fixups;
++	codec->fixup_name = dmi->ident;
++	codec_info(codec, "%s: picked fixup for DMI %s (codec SSID %08x)\n",
++		   codec->core.chip_name, dmi->ident, codec->core.subsystem_id);
++}
++
+ /* correct the 0dB offset of input pins */
+ static void cs4208_fix_amp_caps(struct hda_codec *codec, hda_nid_t adc)
+ {
+@@ -713,6 +759,7 @@
+ 
+ 	snd_hda_pick_fixup(codec, cs4208_models, cs4208_fixup_tbl,
+ 			   cs4208_fixups);
++	cs4208_pick_dmi_fixup(codec);
+ 	snd_hda_apply_fixup(codec, HDA_FIXUP_ACT_PRE_PROBE);
+ 
+ 	snd_hda_override_wcaps(codec, 0x18,

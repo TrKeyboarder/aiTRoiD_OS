@@ -2,9 +2,9 @@
 """Build the update and patch packages an installed system applies from the "System updates" app.
 
   make_update.py update OUT.tar --system SYSTEM_IMG --flavor gapps|microg|none [--kernel BZIMAGE]
-                 [--version VERSION]
+                 [--version VERSION] [--bootloader]
   make_update.py patch OUT.tar --name NAME --description TEXT --base SYSTEM_IMG
-                 [--file PATH ...] [--remove PATH ...] [--kernel BZIMAGE] [--initrd] [--version VERSION]
+                 [--file PATH ...] [--remove PATH ...] [--kernel BZIMAGE] [--initrd] [--bootloader] [--version VERSION]
 
 A package is one tar: manifest.json, manifest.sig (RSA-SHA256 of manifest.json with the builder's Secure
 Boot key) and the files the manifest lists (docs/UPDATES.md has the format).
@@ -12,7 +12,8 @@ Boot key) and the files the manifest lists (docs/UPDATES.md has the format).
 update: the signed kernel, a fresh initrd (pc-init from this tree) and the system image zstd-compressed.
 patch: the files given by --file, paths relative to out/target/product/pc_x86_64 (system/vendor/bin/hw/x,
 for example), packed in an ext4 overlay image; --kernel adds the signed kernel and the modules the build
-installed (system/vendor/lib/modules); --initrd adds a fresh initrd. --base is the system image the patch
+installed (system/vendor/lib/modules); --initrd adds a fresh initrd. --bootloader (update or patch) adds
+bootloader.tar: shim, MokManager, the GRUB signed now and the builder's key, which pc-installd lays on the ESP. --base is the system image the patch
 is made for: its fingerprint is the only one the patch applies to.
 """
 import argparse
@@ -32,9 +33,9 @@ HERE = Path(__file__).resolve().parent
 TOP = HERE.parents[3]
 PRODUCT = TOP / 'out/target/product/pc_x86_64'
 sys.path.insert(0, str(HERE))
-from build_iso import build_initrd, is_android_sparse, sign  # noqa: E402
+from build_iso import build_initrd, build_install_grub, is_android_sparse, sign  # noqa: E402
 sys.path.insert(0, str(HERE.parent / 'secureboot'))
-from secureboot import find_keys_dir, require_keys  # noqa: E402
+from secureboot import ENROLL_NAME, find_keys_dir, require_keys, require_shim  # noqa: E402
 
 FORMAT = 1
 CHUNK = 1 << 20
@@ -96,6 +97,32 @@ def add_initrd(work):
     build_initrd(work / 'initrd.img', scratch)
     shutil.rmtree(scratch)
     return {'name': 'initrd.img', 'role': 'initrd', **describe(work / 'initrd.img')}
+
+
+# The loaders the ESP gets (installd/src/bootfiles.c, BOOT_BUNDLE_FILES): a ustar of exactly these four files.
+BOOTLOADER_FILES = ('shimx64.efi', 'mmx64.efi', 'grubx64.efi', ENROLL_NAME)
+
+
+def add_bootloader(keys, work):
+    """bootloader.tar: shim, MokManager, a freshly signed GRUB (with the menu's fonts) and the builder's key.
+    Installers up to 20261208-0310 refuse a package with this member (docs/UPDATES.md)."""
+    shim = require_shim(os.environ, TOP)
+    staged = work / 'bootloader'
+    staged.mkdir()
+    shutil.copy(shim['shim'], staged / BOOTLOADER_FILES[0])
+    shutil.copy(shim['mokmanager'], staged / BOOTLOADER_FILES[1])
+    shutil.copy(keys['der'], staged / BOOTLOADER_FILES[3])
+    build_install_grub(keys, shim['shim'], staged / BOOTLOADER_FILES[2], work)
+    with tarfile.open(work / 'bootloader.tar', 'w', format=tarfile.USTAR_FORMAT) as tar:
+        for name in BOOTLOADER_FILES:
+            info = tar.gettarinfo(str(staged / name), arcname=name)
+            info.uid = info.gid = 0
+            info.uname = info.gname = ''
+            info.mode = 0o644
+            with open(staged / name, 'rb') as f:
+                tar.addfile(info, f)
+    shutil.rmtree(staged)
+    return {'name': 'bootloader.tar', 'role': 'bootloader', **describe(work / 'bootloader.tar')}
 
 
 def require_installable_size(image):
@@ -284,7 +311,8 @@ def write_package(out, manifest, work):
 def build_update(a, keys, work):
     require_raw(a.system)
     files = [add_kernel(keys, a.kernel, work), add_initrd(work),
-             add_compressed(a.system, 'system.img.zst', 'system', work)]
+             add_compressed(a.system, 'system.img.zst', 'system', work),
+             *([add_bootloader(keys, work)] if a.bootloader else [])]
     return {'format': FORMAT, 'type': 'update', 'version': a.version, 'name': '', 'description': '',
             'flavor': a.flavor, **read_build(a.system), 'files': files}
 
@@ -294,14 +322,18 @@ def build_patch(a, keys, work):
     paths = list(a.file) + ([MODULES] if a.kernel else [])
     files = ([add_overlay(paths, a.base, work, a.remove)] if paths or a.remove else []) + \
         ([add_kernel(keys, a.kernel, work)] if a.kernel else []) + \
-        ([add_initrd(work)] if a.initrd else [])
+        ([add_initrd(work)] if a.initrd else []) + ([add_bootloader(keys, work)] if a.bootloader else [])
     if not files:
-        raise SystemExit('a patch needs --file, --remove, --kernel or --initrd')
+        raise SystemExit('a patch needs --file, --remove, --kernel, --initrd or --bootloader')
     return {'format': FORMAT, 'type': 'patch', 'version': a.version, 'name': a.name,
             'description': a.description, 'flavor': '', **read_build(a.base), 'files': files}
 
 
 BUILDERS = {'update': build_update, 'patch': build_patch}
+
+
+BOOTLOADER_HELP = ('also carry shim, MokManager and a freshly signed GRUB for the ESP (refreshed by installers that '
+                   'know the role; the ones up to 20261208-0310 refuse the package)')
 
 
 def parse_args():
@@ -314,6 +346,7 @@ def parse_args():
     update.add_argument('--flavor', choices=['gapps', 'microg', 'none'], required=True)
     update.add_argument('--kernel', type=Path, default=TOP / 'out/kernel-pc/arch/x86/boot/bzImage')
     update.add_argument('--version', default=stamp)
+    update.add_argument('--bootloader', action='store_true', help=BOOTLOADER_HELP)
     patch = sub.add_parser('patch')
     patch.add_argument('out', type=Path)
     patch.add_argument('--name', required=True)
@@ -324,6 +357,7 @@ def parse_args():
     patch.add_argument('--kernel', type=Path, nargs='?', const=TOP / 'out/kernel-pc/arch/x86/boot/bzImage')
     patch.add_argument('--initrd', action='store_true')
     patch.add_argument('--version', default=stamp)
+    patch.add_argument('--bootloader', action='store_true', help=BOOTLOADER_HELP)
     a = ap.parse_args()
     if a.kind == 'patch' and not all(c.isalnum() and c.islower() or c.isdigit() or c == '-' for c in a.name):
         raise SystemExit('--name: lowercase letters, digits and -')

@@ -1,0 +1,82 @@
+From: LineageOS for PCs (Dell Latitude 7490 report)
+Subject: [PATCH] ACPI: button: log what woke the PC
+
+A Dell Latitude 7490 woke from S3 again and again, and nothing said why:
+an upstream kernel has no /sys/kernel/wakeup_reasons, so Android's suspend
+service logs "failed to read wakeup reasons" after every resume.
+
+A moment after resume, where the power button already decides whether the
+screen turns on, the kernel now logs the devices whose wakeup source fired
+since the PC went to sleep, the clock's marked as such:
+
+  ACPI: button: woken by 00:02 (alarm clock)
+  ACPI: button: woken by 0000:00:14.0, device:1a
+
+`dmesg | grep "woken by"` tells the wake source of each resume.
+---
+diff --git a/drivers/acpi/button.c b/drivers/acpi/button.c
+index aafce7d..f9fcfad 100644
+--- a/drivers/acpi/button.c
++++ b/drivers/acpi/button.c
+@@ -188,6 +188,8 @@ struct acpi_button {
+ 	/* Wakeup events counted before suspend: the clock's alarms, and every other device's. */
+ 	unsigned long clock_wakeups;
+ 	unsigned long other_wakeups;
++	/* When the PC went to sleep: the wakeup sources active since then are what woke it. */
++	ktime_t suspended_at;
+ 	struct delayed_work wake_work;
+ };
+ 
+@@ -550,6 +552,36 @@ static void acpi_button_count_wakeups(unsigned long *clock, unsigned long *other
+ 		rtc_class_close(rtc);
+ }
+ 
++/*
++ * Logs the devices whose wakeup source fired since the PC went to sleep ("woken by rtc_cmos"),
++ * the readable wake reason: an upstream kernel has no /sys/kernel/wakeup_reasons for Android's
++ * suspend service. A Dell Latitude 7490 woke from S3 again and again with nothing that said why.
++ */
++static void acpi_button_log_wakeups(struct acpi_button *button)
++{
++	struct rtc_device *rtc = rtc_class_open(CONFIG_RTC_HCTOSYS_DEVICE);
++	const char *rtc_name = rtc && rtc->dev.parent ? dev_name(rtc->dev.parent) : NULL;
++	struct wakeup_source *ws;
++	char names[192] = "";
++	size_t len = 0;
++	bool clock;
++	int idx;
++
++	idx = wakeup_sources_read_lock();
++	for (ws = wakeup_sources_walk_start(); ws; ws = wakeup_sources_walk_next(ws)) {
++		/* Devices only: a timerfd or a wakelock of user space has no parent device. */
++		if (!ws->dev || !ws->dev->parent || !ktime_after(ws->last_time, button->suspended_at))
++			continue;
++		clock = !strncmp(ws->name, "alarmtimer", 10) || (rtc_name && !strcmp(ws->name, rtc_name));
++		len += scnprintf(names + len, sizeof(names) - len, "%s%s%s", len ? ", " : "", ws->name,
++				 clock ? " (alarm clock)" : "");
++	}
++	wakeup_sources_read_unlock(idx);
++	if (rtc)
++		rtc_class_close(rtc);
++	pr_info("woken by %s\n", len ? names : "no device (unknown wake source)");
++}
++
+ /* Runs a moment after resume, once the device that woke the PC has counted its wakeup event. */
+ static void acpi_button_wake_work(struct work_struct *work)
+ {
+@@ -557,6 +589,7 @@ static void acpi_button_wake_work(struct work_struct *work)
+ 						  wake_work);
+ 	unsigned long clock, other;
+ 
++	acpi_button_log_wakeups(button);
+ 	acpi_button_count_wakeups(&clock, &other);
+ 	if (other == button->other_wakeups && clock != button->clock_wakeups)
+ 		return;
+@@ -575,6 +608,7 @@ static int acpi_button_suspend(struct device *dev)
+ 	if (button->type == ACPI_BUTTON_TYPE_POWER) {
+ 		cancel_delayed_work_sync(&button->wake_work);
+ 		acpi_button_count_wakeups(&button->clock_wakeups, &button->other_wakeups);
++		button->suspended_at = ktime_get();
+ 	}
+ 	return 0;
+ }

@@ -429,13 +429,22 @@ static const struct step FIRST_STAGE[] = {
  * mode). The kernel writes them out within a second, so a hard reset of a frozen PC keeps nearly all
  * of them; on live nothing else is written to a disk. A stick that is the ISO itself (iso9660) has no
  * room for them: the remount fails and they stay in RAM. */
+#define LOG_STICK_MOUNT "/mnt/logs"
+#define LOGS_FOLDER_STEPS(root)                                                              \
+	MKDIR(root "/" LIVE_LOGS),                                                           \
+	MKDIR(ANDROID_ROOT "/metadata/pc-logs"),                                             \
+	BIND(root "/" LIVE_LOGS, ANDROID_ROOT "/metadata/pc-logs"),                          \
+	WRITE("/proc/sys/vm/dirty_writeback_centisecs", "100"),                              \
+	WRITE("/proc/sys/vm/dirty_expire_centisecs", "100")
+
 static const struct step LIVE_LOGS_STEPS[] = {
 	REMOUNT_RW(SRC_MOUNT),
-	MKDIR(SRC_MOUNT "/" LIVE_LOGS),
-	MKDIR(ANDROID_ROOT "/metadata/pc-logs"),
-	BIND(SRC_MOUNT "/" LIVE_LOGS, ANDROID_ROOT "/metadata/pc-logs"),
-	WRITE("/proc/sys/vm/dirty_writeback_centisecs", "100"),
-	WRITE("/proc/sys/vm/dirty_expire_centisecs", "100"),
+	LOGS_FOLDER_STEPS(SRC_MOUNT),
+};
+
+/* The same folder on a second stick, for a live ISO that cannot hold its own logs (iso9660). */
+static const struct step LOG_STICK_STEPS[] = {
+	LOGS_FOLDER_STEPS(LOG_STICK_MOUNT),
 };
 
 static int print_live_logs(void)
@@ -1045,6 +1054,61 @@ static void read_file(const char *path, char *out, size_t len)
 		close(fd);
 }
 
+/* ---- patches made for another build ------------------------------------------------------- */
+
+#define SYSTEM_BUILD_KEY "\nro.system.build.date.utc="
+#define PATCH_BUILD_KEY "\"build\""
+
+/* A patch replaces files of one build (patches/NAME.json, "build": its ro.system.build.date.utc). Over another
+ * build its files mix with the new ones: a services.jar from 20261208-0310 over 20261208-1904 made
+ * system_server abort at every start, a boot loop (#232). Such a patch stays on disk and is left out. */
+static void read_patch_build(const char *root, const char *image, char *out, size_t len)
+{
+	static char json[16384];
+	char path[PATH_MAX * 2];
+	snprintf(path, sizeof path, "%s/%.*s.json", root, (int)(strlen(image) - 4), image);
+	read_file(path, json, sizeof json);
+	const char *value = strstr(json, PATCH_BUILD_KEY);
+	out[0] = 0;
+	if (!value)
+		return;
+	value += strspn(value + strlen(PATCH_BUILD_KEY), " \t\n:") + strlen(PATCH_BUILD_KEY);
+	if (*value++ != '"')
+		return;
+	size_t n = strcspn(value, "\"");
+	snprintf(out, len, "%.*s", (int)(n < len ? n : len - 1), value);
+}
+
+static void read_mounted_system_build(char *out, size_t len)
+{
+	static char props[65536];
+	read_file(SYSTEM_MOUNT "/system/build.prop", props, sizeof props);
+	const char *value = strstr(props, SYSTEM_BUILD_KEY);
+	out[0] = 0;
+	if (!value)
+		return;
+	value += strlen(SYSTEM_BUILD_KEY);
+	size_t n = strcspn(value, "\n");
+	snprintf(out, len, "%.*s", (int)(n < len ? n : len - 1), value);
+}
+
+static void drop_foreign_patches(struct plan *p)
+{
+	char system_build[32], patch_build[32];
+	read_mounted_system_build(system_build, sizeof system_build);
+	for (int i = 0; i < p->patch_count;) {
+		read_patch_build(p->root, p->addons[i], patch_build, sizeof patch_build);
+		if (system_build[0] && !strcmp(patch_build, system_build)) {
+			i++;
+			continue;
+		}
+		say("%s left out: made for build %s, this system is %s", p->addons[i], patch_build, system_build);
+		memmove(p->addons[i], p->addons[i + 1], sizeof p->addons[0] * (size_t)(p->addon_count - i - 1));
+		p->patch_count--;
+		p->addon_count--;
+	}
+}
+
 /* The Android root: the system itself, or with add-ons an overlay of them over it. An add-on that
  * does not mount is left out (with the ones after it), so a bad one never keeps Android from booting. */
 static void unmount_layers(int count)
@@ -1064,6 +1128,7 @@ static int mount_root(struct plan *p)
 	mkdir(ADDON_MOUNT, 0755);
 	if (mount_kind(p->system_kind, p->root, p->system, SYSTEM_MOUNT, MS_RDONLY))
 		return -1;
+	drop_foreign_patches(p);
 	/* The patches go in all together or not at all; an add-on that does not mount is left out alone. */
 	int mounted = 0;
 	for (int i = 0; i < p->addon_count; i++) {
@@ -1364,10 +1429,20 @@ static const struct {
 	{ "es", "Preparando el sistema", "El primer inicio tarda unos minutos." },
 };
 
+/* Encrypted data (file-based encryption, rootdir/pc-crypto.sh) keeps its file names hidden until Android loads
+ * its keys, so packages.xml cannot be found from here. Its parents that are never encrypted (/data/system_de) are
+ * readable: vold makes /data/system_de/0 on the first start. */
+static int has_started_before(void)
+{
+	if (!access(ANDROID_ROOT "/data/system/packages.xml", F_OK))
+		return 1;
+	return !access(ANDROID_ROOT "/data/unencrypted", F_OK) && !access(ANDROID_ROOT "/data/system_de/0", F_OK);
+}
+
 /* pc.prepare=1 on the kernel's command line shows it on any boot, to look at it. */
 static int is_first_start(int updated, const char *cmdline)
 {
-	return updated || strstr(cmdline, " pc.prepare=1") || access(ANDROID_ROOT "/data/system/packages.xml", F_OK);
+	return updated || strstr(cmdline, " pc.prepare=1") || !has_started_before();
 }
 
 static int has_surfaceflinger(void)
@@ -1495,15 +1570,376 @@ static void show_first_start_text(int quiet)
 	close(fd);
 }
 
+#define LOG_STICK_TRIES 2
+#define LOG_STICK_README "Logs of the last boots of LineageOS for PCs. Send this folder to the developer.\n"
+
+/* The disk a block device belongs to: its own name, or the parent of a partition. */
+static int disk_of(const char *name, char *disk, size_t len)
+{
+	char link[PATH_MAX], real[PATH_MAX], part[PATH_MAX + 16];
+	snprintf(link, sizeof link, "/sys/class/block/%s", name);
+	if (!realpath(link, real))
+		return -1;
+	snprintf(part, sizeof part, "%s/partition", real);
+	char *slash = strrchr(real, '/');
+	if (access(part, F_OK) == 0 && slash) {
+		*slash = 0;
+		slash = strrchr(real, '/');
+	}
+	snprintf(disk, len, "%s", slash ? slash + 1 : name);
+	return 0;
+}
+
+static int is_removable_disk(const char *disk)
+{
+	char path[PATH_MAX], value[8] = "", real[PATH_MAX];
+	snprintf(path, sizeof path, "/sys/class/block/%s/removable", disk);
+	read_file(path, value, sizeof value);
+	snprintf(path, sizeof path, "/sys/class/block/%s", disk);
+	return value[0] == '1' || (realpath(path, real) && strstr(real, "/usb"));
+}
+
+/* The disk holding the live ISO: the device mounted on SRC_MOUNT. */
+static int find_source_disk(char *disk, size_t len)
+{
+	char mounts[8192];
+	mounts[0] = 0;
+	read_file("/proc/mounts", mounts, sizeof mounts);
+	char *line = strstr(mounts, " " SRC_MOUNT " ");
+	while (line && line > mounts && line[-1] != '\n')
+		line--;
+	if (!line || strncmp(line, "/dev/", 5))
+		return -1;
+	char name[64];
+	return sscanf(line + 5, "%63s", name) == 1 ? disk_of(name, disk, len) : -1;
+}
+
+static int mount_log_stick(const char *dev)
+{
+	static const char *const FAT[] = { "vfat", "exfat" };
+	for (size_t i = 0; i < sizeof FAT / sizeof *FAT; i++)
+		if (!mount(dev, LOG_STICK_MOUNT, FAT[i], MS_NOATIME, NULL))
+			return 0;
+	return -1;
+}
+
+static int is_log_stick_candidate(const char *name, const char *source_disk)
+{
+	char disk[64];
+	return is_candidate(name) && !disk_of(name, disk, sizeof disk) && strcmp(disk, source_disk) &&
+	       is_removable_disk(disk);
+}
+
+static void write_log_stick_readme(void)
+{
+	int fd = open(LOG_STICK_MOUNT "/" LIVE_LOGS "/README.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return;
+	if (write(fd, LOG_STICK_README, strlen(LOG_STICK_README)) < 0)
+		say("cannot write the logs README: %s", strerror(errno));
+	close(fd);
+}
+
+/* Mounts the first FAT32 or exFAT partition of a removable disk other than the ISO's. */
+static int mount_second_stick(const char *source_disk)
+{
+	DIR *dir = opendir("/sys/class/block");
+	if (!dir)
+		return -1;
+	int mounted = -1;
+	char dev[PATH_MAX];
+	for (struct dirent *e; mounted && (e = readdir(dir));) {
+		if (e->d_name[0] == '.' || !is_log_stick_candidate(e->d_name, source_disk))
+			continue;
+		snprintf(dev, sizeof dev, "/dev/%s", e->d_name);
+		mounted = mount_log_stick(dev);
+		if (!mounted)
+			say("boot logs go to %s", dev);
+	}
+	closedir(dir);
+	return mounted;
+}
+
+/* ---- the menu for where to save the logs ---------------------------------------------------- */
+
+/* With no second stick found, the screen asks where the logs go. The tester may be blind: every key
+ * and the timeout beep, and with no answer in LOG_MENU_SECONDS the logs are not saved and the boot goes
+ * on. Keys come from the console (/dev/tty0), which the kernel's keyboard drivers feed. */
+#define LOG_MENU_SECONDS 15
+#define MAX_LOG_TARGETS 8
+#define PIT_HZ 1193180
+
+struct log_target {
+	char dev[64];
+	const char *fstype;
+	char text[192];
+};
+
+static void beep(int fd, unsigned hz, unsigned ms)
+{
+	if (ioctl(fd, KDMKTONE, (unsigned long)((ms << 16) | (PIT_HZ / hz))) && write(fd, "\a", 1) < 0)
+		say("no beep: %s", strerror(errno));
+}
+
+static void copy_label(char *out, size_t len, const unsigned char *raw, size_t raw_len)
+{
+	size_t n = 0;
+	for (size_t i = 0; i < raw_len && raw[i] && n + 1 < len; i++)
+		out[n++] = raw[i] >= 32 && raw[i] < 127 ? (char)raw[i] : '?';
+	while (n && out[n - 1] == ' ')
+		n--;
+	out[n] = 0;
+}
+
+/* The file system of a partition from its first sectors, without mounting it: mounting an internal
+ * disk only to look would write to it. ext4 with an unfinished journal is left out (mounting it
+ * replays the journal). */
+static int probe_fs(const char *dev, const char **fstype, const char **fsname, char *label, size_t len)
+{
+	unsigned char b[2048];
+	int fd = open(dev, O_RDONLY | O_CLOEXEC);
+	ssize_t n = fd < 0 ? -1 : pread(fd, b, sizeof b, 0);
+	if (fd >= 0)
+		close(fd);
+	label[0] = 0;
+	if (n < (ssize_t)sizeof b)
+		return -1;
+	if (!memcmp(b + 3, "NTFS    ", 8))
+		return *fstype = "ntfs3", *fsname = "NTFS", 0;
+	if (!memcmp(b + 3, "EXFAT   ", 8))
+		return *fstype = "exfat", *fsname = "exFAT", 0;
+	if (b[510] == 0x55 && b[511] == 0xAA && !memcmp(b + 82, "FAT32   ", 8)) {
+		copy_label(label, len, b + 71, 11);
+		return *fstype = "vfat", *fsname = "FAT32", 0;
+	}
+	if (b[510] == 0x55 && b[511] == 0xAA && !memcmp(b + 54, "FAT16   ", 8)) {
+		copy_label(label, len, b + 43, 11);
+		return *fstype = "vfat", *fsname = "FAT16", 0;
+	}
+	int is_ext = b[1080] == 0x53 && b[1081] == 0xEF;
+	int needs_recovery = b[1120] & 4;
+	if (!is_ext || needs_recovery)
+		return -1;
+	copy_label(label, len, b + 1144, 16);
+	return *fstype = "ext4", *fsname = "ext4", 0;
+}
+
+static void format_size(char *out, size_t len, uint64_t bytes)
+{
+	if (bytes >= 1000000000ULL)
+		snprintf(out, len, "%.1f GB", (double)bytes / 1e9);
+	else
+		snprintf(out, len, "%llu MB", (unsigned long long)(bytes / 1000000ULL));
+}
+
+static const char *disk_kind(const char *disk)
+{
+	char path[PATH_MAX], real[PATH_MAX];
+	snprintf(path, sizeof path, "/sys/class/block/%s", disk);
+	if (realpath(path, real) && strstr(real, "/usb"))
+		return "USB stick";
+	return !strncmp(disk, "mmcblk", 6) && is_removable_disk(disk) ? "SD card" : "internal disk";
+}
+
+static void describe_log_target(struct log_target *t, const char *name, const char *disk, const char *fsname,
+				const char *label)
+{
+	char path[PATH_MAX], model[64] = "", size[32] = "";
+	unsigned long long sectors = 0;
+	snprintf(path, sizeof path, "/sys/class/block/%s/device/model", disk);
+	read_file(path, model, sizeof model);
+	copy_label(model, sizeof model, (const unsigned char *)model, strcspn(model, "\n"));
+	snprintf(path, sizeof path, "/sys/class/block/%s/size", name);
+	char raw[32] = "";
+	read_file(path, raw, sizeof raw);
+	sectors = strtoull(raw, NULL, 10);
+	format_size(size, sizeof size, sectors * 512ULL);
+	snprintf(t->text, sizeof t->text, "%s%s%s, %s, %s%s%s", disk_kind(disk), model[0] ? " " : "", model, size,
+		 fsname, label[0] ? ", " : "", label);
+}
+
+static int has_partitions(const char *name)
+{
+	char path[PATH_MAX];
+	snprintf(path, sizeof path, "/sys/class/block/%s", name);
+	DIR *dir = opendir(path);
+	int found = 0;
+	for (struct dirent *e; dir && !found && (e = readdir(dir));)
+		found = !strncmp(e->d_name, name, strlen(name));
+	if (dir)
+		closedir(dir);
+	return found;
+}
+
+static int by_dev(const void *a, const void *b)
+{
+	return strcmp(((const struct log_target *)a)->dev, ((const struct log_target *)b)->dev);
+}
+
+static int add_log_target(struct log_target *list, int count, const char *name, const char *source_disk)
+{
+	char disk[64], dev[64], label[32];
+	const char *fstype, *fsname;
+	if (!is_candidate(name) || disk_of(name, disk, sizeof disk) || !strcmp(disk, source_disk))
+		return count;
+	if (!strcmp(disk, name) && has_partitions(name))
+		return count;
+	snprintf(dev, sizeof dev, "/dev/%s", name);
+	if (probe_fs(dev, &fstype, &fsname, label, sizeof label))
+		return count;
+	snprintf(list[count].dev, sizeof list[count].dev, "%s", dev);
+	list[count].fstype = fstype;
+	describe_log_target(&list[count], name, disk, fsname, label);
+	return count + 1;
+}
+
+/* Every partition the logs can go to (FAT, exFAT, ext4, and NTFS through the kernel's ntfs3). */
+static int find_log_targets(struct log_target *list, const char *source_disk)
+{
+	DIR *dir = opendir("/sys/class/block");
+	int count = 0;
+	for (struct dirent *e; dir && count < MAX_LOG_TARGETS && (e = readdir(dir));)
+		count = e->d_name[0] == '.' ? count : add_log_target(list, count, e->d_name, source_disk);
+	if (dir)
+		closedir(dir);
+	qsort(list, (size_t)count, sizeof *list, by_dev);
+	return count;
+}
+
+static void draw_log_menu(int fd, const struct log_target *list, int count, int sel, int left)
+{
+	char buf[4096];
+	size_t used = (size_t)snprintf(buf, sizeof buf,
+				       "\033[2J\033[H\033[?25lWhere to save the boot logs?\n\n"
+				       "Use the arrow keys and Enter, or press a number.\n\n");
+	for (int i = 0; i <= count && used < sizeof buf - 256; i++)
+		used += (size_t)snprintf(buf + used, sizeof buf - used, "%s %d. %s\n", i == sel ? ">" : " ", i + 1,
+					 i ? list[i - 1].text : "Do not save the logs");
+	snprintf(buf + used, sizeof buf - used, "\nWithout an answer, the logs are not saved in %d s.\n", left);
+	if (write(fd, buf, strlen(buf)) < 0)
+		say("log menu: %s", strerror(errno));
+}
+
+/* Applies one key to the selection; returns the entry confirmed (0 is "do not save"), or -1. */
+static int apply_menu_key(char c, int *esc, int *sel, int entries)
+{
+	if (*esc == 1) {
+		*esc = c == '[' ? 2 : 0;
+		return -1;
+	}
+	if (*esc == 2) {
+		*esc = 0;
+		*sel = c == 'A' ? (*sel + entries - 1) % entries : c == 'B' ? (*sel + 1) % entries : *sel;
+		return -1;
+	}
+	*esc = c == 27;
+	if (c == '\n' || c == '\r')
+		return *sel;
+	return c >= '1' && c < '1' + entries ? c - '1' : -1;
+}
+
+static int run_log_menu(int fd, const struct log_target *list, int count)
+{
+	int entries = count + 1, sel = 0, esc = 0, left = LOG_MENU_SECONDS;
+	tcflush(fd, TCIFLUSH);
+	for (;;) {
+		draw_log_menu(fd, list, count, sel, left);
+		struct pollfd pfd = { .fd = fd, .events = POLLIN };
+		char keys[16];
+		ssize_t n = poll(&pfd, 1, 1000) == 1 ? read(fd, keys, sizeof keys) : 0;
+		if (n <= 0 && --left <= 0)
+			return beep(fd, 600, 400), 0;
+		int chosen = -1;
+		for (ssize_t i = 0; i < n && chosen < 0; i++)
+			chosen = apply_menu_key(keys[i], &esc, &sel, entries);
+		left = n > 0 ? LOG_MENU_SECONDS : left;
+		beep(fd, chosen >= 0 ? 1500 : 1000, chosen >= 0 ? 150 : 40);
+		if (chosen >= 0)
+			return chosen;
+	}
+}
+
+/* The entry picked on the console: 0 is "do not save", 1 and up are the list. */
+static int ask_log_target(const struct log_target *list, int count)
+{
+	char printk_level[32] = "";
+	int fd = open(SCREEN_CONSOLE, O_RDWR | O_NOCTTY | O_CLOEXEC);
+	struct termios saved, raw;
+	if (fd < 0 || tcgetattr(fd, &saved)) {
+		if (fd >= 0)
+			close(fd);
+		return 0;
+	}
+	raw = saved;
+	raw.c_iflag &= ~(tcflag_t)(ICRNL | IXON);
+	raw.c_lflag &= ~(tcflag_t)(ICANON | ECHO | ISIG);
+	tcsetattr(fd, TCSANOW, &raw);
+	/* Kernel messages would scroll over the menu. */
+	read_file(PRINTK, printk_level, sizeof printk_level);
+	write_text(PRINTK, "1");
+	int chosen = run_log_menu(fd, list, count);
+	write_text(PRINTK, printk_level);
+	tcsetattr(fd, TCSANOW, &saved);
+	dprintf(fd, "\033[2J\033[H");
+	close(fd);
+	return chosen;
+}
+
+/* Mounts what the menu picked (read-write, no other option); 0 when it is ready for the logs. */
+static int mount_chosen_target(const char *source_disk)
+{
+	struct log_target list[MAX_LOG_TARGETS];
+	int count = find_log_targets(list, source_disk);
+	int chosen = count ? ask_log_target(list, count) : 0;
+	if (!chosen)
+		return -1;
+	const struct log_target *t = &list[chosen - 1];
+	if (mount(t->dev, LOG_STICK_MOUNT, t->fstype, MS_NOATIME, NULL)) {
+		say("cannot mount %s for the boot logs: %s", t->dev, strerror(errno));
+		return -1;
+	}
+	say("boot logs go to %s", t->dev);
+	return 0;
+}
+
+static int run_steps(const struct step *steps, size_t count)
+{
+	for (size_t i = 0; i < count; i++)
+		if (steps[i].run(&steps[i])) {
+			say("boot logs: %s: %s", steps[i].target, strerror(errno));
+			return -1;
+		}
+	return 0;
+}
+
+/* The ISO is read-only: its logs go to a FAT32 or exFAT stick plugged in next to it. A stick plugged
+ * in a moment after power-on still shows up while the scan waits for USB. */
+static void keep_logs_on_second_stick(void)
+{
+	char source_disk[64] = "";
+	find_source_disk(source_disk, sizeof source_disk);
+	mkdir(LOG_STICK_MOUNT, 0755);
+	int tries = 0;
+	while (mount_second_stick(source_disk) && ++tries <= LOG_STICK_TRIES)
+		sleep(1);
+	if (tries > LOG_STICK_TRIES && mount_chosen_target(source_disk)) {
+		say("boot logs stay in RAM");
+		return;
+	}
+	if (run_steps(LOG_STICK_STEPS, sizeof LOG_STICK_STEPS / sizeof *LOG_STICK_STEPS))
+		return;
+	write_log_stick_readme();
+	say("boot logs in %s on the second stick", LIVE_LOGS);
+}
+
 static void keep_live_logs(const struct plan *p)
 {
 	if (!p->logs[0])
 		return;
-	for (size_t i = 0; i < sizeof LIVE_LOGS_STEPS / sizeof *LIVE_LOGS_STEPS; i++)
-		if (LIVE_LOGS_STEPS[i].run(&LIVE_LOGS_STEPS[i])) {
-			say("boot logs stay in RAM: %s: %s", LIVE_LOGS_STEPS[i].target, strerror(errno));
-			return;
-		}
+	if (run_steps(LIVE_LOGS_STEPS, sizeof LIVE_LOGS_STEPS / sizeof *LIVE_LOGS_STEPS)) {
+		keep_logs_on_second_stick();
+		return;
+	}
 	say("boot logs in %s on the stick", LIVE_LOGS);
 }
 
@@ -1633,6 +2069,11 @@ static int stage1(void)
 	drop_stale_decompressed_apexes();
 	if (mount_kind(p.metadata_kind, p.root, p.metadata, ANDROID_ROOT "/metadata", MS_NOSUID | MS_NODEV | MS_NOATIME))
 		say("cannot mount /metadata");
+	/* /metadata is root's and open to everyone, as Android makes it: aconfigd runs as system and reads its flags from
+	 * /metadata/aconfig. Installers up to 20261210-0952 made an encrypted install's metadata/ folder 0700 (pc-installd
+	 * runs with init's umask 077), and system_server then died at every boot without its flags (#275). */
+	if (chmod(ANDROID_ROOT "/metadata", 0755))
+		say("cannot open /metadata to system: %s", strerror(errno));
 	keep_live_logs(&p);
 	start_kernel_log();
 	say("system %s (%s), data %s (%s), %d add-ons; starting Android", p.system, p.system_kind, p.data,

@@ -1,0 +1,25 @@
+From: Mateus Seiboth
+Subject: [PATCH] media: ipu-bridge: bind the Surface Pro 9 IR camera
+
+The Surface Pro 9's Windows Hello IR camera is an ST VD55G0 that ACPI
+announces as SMO55F0 (I2C 0x60 on I2C2, one CSI-2 lane on port 3, powered
+by INT3472:01). It is not in ipu-bridge's list, so the bridge makes no
+software nodes for it and its driver finds no endpoint.
+
+Add it with one lane at 402 MHz, the link frequency of ST's driver (804 Mbps
+per lane, double data rate). The driver is built out of tree by
+kernel/build_vd55g0.sh.
+
+From XCraftTM's report in issue #228 of android_device_pc_x86_64.
+
+--- a/drivers/media/pci/intel/ipu-bridge.c
++++ b/drivers/media/pci/intel/ipu-bridge.c
+@@ -100,6 +100,8 @@ static const struct ipu_sensor_config ip
+ 	IPU_SENSOR_CONFIG("OVTI8856", 3, 180000000, 360000000, 720000000),
+ 	/* Omnivision OV13858 (Surface Pro 9) */
+ 	IPU_SENSOR_CONFIG("OVTID858", 2, 540000000, 270000000),
++	/* ST VD55G0 (Surface Pro 9 IR camera) */
++	IPU_SENSOR_CONFIG("SMO55F0", 1, 402000000),
+ 	/* Sony IMX471 */
+ 	IPU_SENSOR_CONFIG("SONY471A", 1, 200000000),
+ 	/* Toshiba T4KA3 */

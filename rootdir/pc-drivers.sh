@@ -20,6 +20,16 @@ grep -E '^alias (fs-|net-pf-|rtnl-link-|crypto-|nft-|nf-|ipt_|ip6t_|xt_|tcp-|bt-
 [ -d /sys/module/iwlwifi ] && /system/bin/modprobe -a -d $modules iwlmvm iwldvm iwlmld
 [ -d /sys/module/brcmfmac ] && /system/bin/modprobe -a -d $modules brcmfmac-wcc brcmfmac-cyw brcmfmac-bca
 
+# The BCM43602 (MacBook Pro 2013-2015) says its 2015 firmware does the WPA handshake itself, then never
+# reports the link as authorized: wpa_supplicant gave up after 10 s with a wrong-password error (#100).
+# brcmfmac takes feature_disable only when it loads, so it loads again without the firmware supplicant
+# (0x82000, as Linux distributions do for this card). Other Broadcom cards keep it.
+if grep -qs '^0x43ba$' /sys/bus/pci/drivers/brcmfmac/*/device; then
+    /system/bin/modprobe -r -d $modules brcmfmac-wcc brcmfmac-cyw brcmfmac-bca brcmfmac
+    /system/bin/modprobe -d $modules brcmfmac feature_disable=0x82000
+    /system/bin/modprobe -a -d $modules brcmfmac-wcc brcmfmac-cyw brcmfmac-bca
+fi
+
 # A laptop's second GPU from NVIDIA, a 3D controller only (PCI class 0x0302: no outputs), draws nothing
 # here, and with nouveau bound it took card0 on the starts where it probed after the integrated GPU:
 # SurfaceFlinger and the composer then crashed over and over (the screen flashing, #27). Without a
@@ -66,5 +76,11 @@ done
 # real hardware use other protocols and are left alone.
 for proto in /sys/bus/serio/devices/serio*/protocol; do
     [ "$(cat "$proto" 2>/dev/null)" = VirtualPS/2 ] && echo -n imps > "$proto"
+done
+# Hard disks on the BFQ scheduler, as Fedora does. With the kernel's default one, an OptiPlex 390 with
+# Android on a hard disk waited up to 2 s for each small write while apps set up in the background,
+# a binder call waited 22 s and apps stopped responding (#229). BFQ serves the app on screen first.
+for queue in /sys/block/sd*/queue; do
+    [ "$(cat "$queue/rotational" 2>/dev/null)" = 1 ] && echo bfq > "$queue/scheduler"
 done
 exit 0

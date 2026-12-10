@@ -1,0 +1,65 @@
+From 208675599dc674fe646ade9b29a124150d5a72bc Mon Sep 17 00:00:00 2001
+From: Mateus Seiboth <mateusseiboth@gmail.com>
+Date: Tue, 8 Dec 2026 06:40:45 -0400
+Subject: [PATCH] gd: Ignore a command response nobody is waiting for
+
+An Intel Wireless 7260 (legacy ROM, USB 8087:07dc) sent a Command
+Complete for FLUSH (0x0c08) while the stack had no command in flight.
+The stack never sends a plain FLUSH, and on_hci_event aborted the whole
+Bluetooth process on it (SIGABRT in gd_stack_thread, issue #167).
+
+A Command Complete or Command Status with an opcode other than NONE and
+an empty command queue is now logged and dropped, before it touches the
+command credits or the queue. The opcode NONE flow-control case is
+unchanged.
+
+Change-Id: I0bd16c187211daf2987e23cce9199cb14e802402
+---
+ system/gd/hci/hci_layer.cc | 22 +++++++++++++---------
+ 1 file changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/system/gd/hci/hci_layer.cc b/system/gd/hci/hci_layer.cc
+index 49ddac7..b987317 100644
+--- a/system/gd/hci/hci_layer.cc
++++ b/system/gd/hci/hci_layer.cc
+@@ -485,24 +485,28 @@ struct HciLayer::impl {
+     if (command_queue_.empty()) {
+       auto event_code = event.GetEventCode();
+       // BT Core spec 5.2 (Volume 4, Part E section 4.4) allows anytime
+-      // COMMAND_COMPLETE and COMMAND_STATUS with opcode 0x0 for flow control
++      // COMMAND_COMPLETE and COMMAND_STATUS with opcode 0x0 for flow control.
++      // Any other opcode answers a command this stack never sent (an Intel 7260 sends a Command
++      // Complete for FLUSH out of the blue): drop it instead of aborting the whole stack.
+       if (event_code == EventCode::COMMAND_COMPLETE) {
+         auto view = CommandCompleteView::Create(event);
+         log::assert_that(view.IsValid(), "assert failed: view.IsValid()");
+         auto op_code = view.GetCommandOpCode();
+-        log::assert_that(op_code == OpCode::NONE,
+-                         "Received {} event with OpCode {} without a waiting command(is the HAL "
+-                         "sending commands, but not handling the events?)",
+-                         EventCodeText(event_code), OpCodeText(op_code));
++        if (op_code != OpCode::NONE) {
++          log::warn("Ignoring {} event with OpCode {} without a waiting command",
++                    EventCodeText(event_code), OpCodeText(op_code));
++          return;
++        }
+       }
+       if (event_code == EventCode::COMMAND_STATUS) {
+         auto view = CommandStatusView::Create(event);
+         log::assert_that(view.IsValid(), "assert failed: view.IsValid()");
+         auto op_code = view.GetCommandOpCode();
+-        log::assert_that(op_code == OpCode::NONE,
+-                         "Received {} event with OpCode {} without a waiting command(is the HAL "
+-                         "sending commands, but not handling the events?)",
+-                         EventCodeText(event_code), OpCodeText(op_code));
++        if (op_code != OpCode::NONE) {
++          log::warn("Ignoring {} event with OpCode {} without a waiting command",
++                    EventCodeText(event_code), OpCodeText(op_code));
++          return;
++        }
+       }
+       std::unique_ptr<CommandView> no_waiting_command{nullptr};
+       log_hci_event(no_waiting_command, event, storage_);
+-- 
+2.56.0
+

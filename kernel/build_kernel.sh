@@ -2,7 +2,9 @@
 # Build the PC kernel: Fedora's config + Android's android-base.config + pc.config, with AOSP's clang.
 #   device/pc/pc_x86_64/kernel/build_kernel.sh [config|all]   (run from the top of the Lineage tree)
 # Output: $KERNEL_OUT (out/kernel-pc): arch/x86/boot/bzImage and modules-install/lib/modules/<release>.
-# build_wl.sh adds Broadcom's wl to the modules (extra/wl.ko, signed the same way).
+# build_wl.sh adds Broadcom's wl to the modules (extra/wl.ko, signed the same way), build_facetimehd.sh the
+# MacBooks' FaceTime HD camera driver (extra/facetimehd.ko), build_vd55g0.sh the Surface Pro 9's IR camera sensor
+# driver (extra/vd55g0.ko).
 # Modules are signed with the builder's Secure Boot key: $PC_SECUREBOOT_KEYS/pc-secureboot.pem
 # (secureboot/make_keys.sh); the build stops when it is missing. build_iso.py signs bzImage itself.
 set -euo pipefail
@@ -24,9 +26,19 @@ export LOCALVERSION=
 MAKE=(make -C "$SRC" O="$OUT" LLVM=1 PATH="$CLANG:$PATH")
 
 mkdir -p "$OUT"
-# Our fixes on top of upstream (kernel/patches/*.patch), each applied once.
+# Our fixes on top of upstream (kernel/patches/*.patch), in name order. Several change the same lines
+# (0008 and 0020-0022 in ov5693.c and ipu-bridge), so "already applied" can't be told patch by patch:
+# every file they touch goes back to upstream first, then the whole set is applied again.
+OUR_FILES=$(cat "$HERE"/patches/*.patch | git -C "$SRC" apply --numstat | cut -f3 | sort -u)
+for file in $OUR_FILES; do
+    if git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null; then
+        git -C "$SRC" checkout -q HEAD -- "$file"
+    else
+        rm -f "$SRC/$file"
+    fi
+done
 for patch in "$HERE"/patches/*.patch; do
-    git -C "$SRC" apply --reverse --check "$patch" 2>/dev/null || git -C "$SRC" apply "$patch"
+    git -C "$SRC" apply "$patch"
 done
 
 # Microsoft Surface support from linux-surface (external/linux-surface, our fork of
@@ -63,12 +75,22 @@ surface_applied() {
         cmp -s "$1/$file" "$SRC/$file" || return 1
     done < <(cd "$1" && find . -type f)
 }
+# Our fixes to files the Surface series adds (kernel/patches-on-surface/*.patch): they cannot go with
+# kernel/patches (those apply first). They come off before the series is checked, and go back on after it.
+ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
+for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
+    git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
+        git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
+done
 EXPECTED=$OUT/surface-patched
 rm -rf "$EXPECTED"
 mkdir -p "$EXPECTED"
 surface_expected "$EXPECTED"
 surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
 rm -rf "$EXPECTED"
+for patch in "${ON_SURFACE[@]}"; do
+    git -C "$SRC" apply "$patch"
+done
 python3 "$HERE/kconfig.py" signing "$OUT/signing.config" "$SIGNING_KEY"
 # Tuning fragments (kernel/config.d/*.config, in name order), after pc.config: one file per change, so
 # each one can be measured and reverted on its own.
@@ -92,4 +114,10 @@ env PATH="$CLANG:$PATH" "${MAKE[@]}" INSTALL_MOD_PATH="$OUT/modules-install" INS
 # Broadcom's wl, out of tree (BCM4352, BCM4360 and the chips b43 has no firmware for): kernel/build_wl.sh.
 # KERNEL_WL=0 leaves it out (no network for its download, or no external/broadcom-wl).
 [[ ${KERNEL_WL:-1} == 0 ]] || "$HERE/build_wl.sh"
+# The FaceTime HD camera of MacBooks (Broadcom 1570), out of tree: kernel/build_facetimehd.sh clones it at a pinned commit.
+# KERNEL_FACETIMEHD=0 leaves it out (no network for the clone).
+[[ ${KERNEL_FACETIMEHD:-1} == 0 ]] || "$HERE/build_facetimehd.sh"
+# ST's VD55G0, the Surface Pro 9's IR camera (ACPI SMO55F0), out of tree: kernel/build_vd55g0.sh clones it at a pinned
+# commit. KERNEL_VD55G0=0 leaves it out (no network for the clone).
+[[ ${KERNEL_VD55G0:-1} == 0 ]] || "$HERE/build_vd55g0.sh"
 echo "kernel: $OUT/arch/x86/boot/bzImage ($("${MAKE[@]}" -s kernelrelease))"

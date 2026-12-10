@@ -1,19 +1,53 @@
-#!/system/bin/sh
-# Touchpads do not wake the PC from sleep (init.pc.rc, once the boot completed and every driver bound).
-# An I2C touchpad (i2c-hid) is a wakeup source by default, and some send events while the PC goes to
-# sleep or under a closed lid: a Dell Latitude 7490's woke it right after it slept. Keyboards and the
-# power button still wake it. A touchpad is an input device with INPUT_PROP_POINTER (bit 0 of its
-# properties); its I2C device is the one that holds the wakeup switch.
+# Only the power button, the lid, keyboards wake the PC from sleep (init.pc.rc,
+# once the boot completed and every driver bound). A touchpad, a touch screen or a sensor hub that sends
+# events while the PC goes to sleep wakes it again at once (a Dell Latitude 7490's touchpad did; a PC that
+# woke by itself seconds after sleeping, with the light and proximity sensor next to the camera and the
+# touch screen under suspicion). A device's wakeup switch sits on the device itself or on a parent of it.
+# I2C input devices: INPUT_PROP_POINTER (bit 0, touchpads) or INPUT_PROP_DIRECT (bit 1, touch screens).
 for props in /sys/bus/i2c/devices/*/*/input/input*/properties \
              /sys/bus/i2c/devices/*/*/*/input/input*/properties; do
     [ -r "$props" ] || continue
-    # Bit 0 set: the last hex digit is odd.
-    case $(cat "$props") in *[13579bdfBDF]) ;; *) continue ;; esac
+    case $(( 0x$(cat "$props") & 3 )) in 0) continue ;; esac
     dev=${props%%/input/*}
     while [ "$dev" != /sys/bus/i2c/devices ] && [ ! -w "$dev/power/wakeup" ]; do
         dev=${dev%/*}
     done
     [ -w "$dev/power/wakeup" ] && echo disabled > "$dev/power/wakeup"
+done
+# Industrial I/O sensors (light, proximity, accelerometer, hinge): their device or the sensor hub (ISH) behind
+# them never wakes the PC.
+for iio in /sys/bus/iio/devices/iio:device*; do
+    [ -e "$iio" ] || continue
+    dev=$(readlink -f "$iio")
+    while [ "$dev" != / ] && [ "$dev" != /sys/devices ]; do
+        # A PCI bridge carries the devices behind it (the keyboard's controller among them): it keeps its switch.
+        case $(cat "$dev/class" 2>/dev/null) in 0x06*) ;; *)
+            [ -w "$dev/power/wakeup" ] && echo disabled > "$dev/power/wakeup" ;;
+        esac
+        dev=${dev%/*}
+    done
+done
+# USB devices that are not keyboards (hubs stay as they are: they carry the keyboards): a wireless dongle,
+# a Bluetooth adapter, a webcam or a drive has no business waking a sleeping PC. A keyboard has a boot
+# keyboard interface (HID, protocol 1).
+for dev in /sys/bus/usb/devices/*; do
+    case ${dev##*/} in *:*|usb*) continue ;; esac
+    [ -w "$dev/power/wakeup" ] || continue
+    [ "$(cat "$dev/bDeviceClass" 2>/dev/null)" = 09 ] && continue
+    keyboard=0
+    for itf in "$dev":*; do
+        [ "$(cat "$itf/bInterfaceClass" 2>/dev/null)" = 03 ] &&
+            [ "$(cat "$itf/bInterfaceProtocol" 2>/dev/null)" = 01 ] && keyboard=1
+    done
+    [ "$keyboard" = 1 ] || echo disabled > "$dev/power/wakeup"
+done
+# Bluetooth adapters never autosuspend (#167): btusb turns USB autosuspend on at probe, and an Intel 7260 that
+# slept with a speaker connected answered the next connect with page timeouts and learned of a dead link only
+# when A2DP started (supervision timeout, reason 0x08). The Power HAL leaves them alone on battery too.
+for dev in /sys/bus/usb/devices/*; do
+    case ${dev##*/} in *:*|usb*) continue ;; esac
+    [ "$(cat "$dev/bDeviceClass" 2>/dev/null)" = e0 ] || continue
+    echo on > "$dev/power/control"
 done
 # Wired network cards (PCI class 0x0200) wake the PC when their link changes, and the link changes while
 # the PC goes to sleep: every suspend of a Latitude 7490 (e1000e) aborted at once. Android has no use for
@@ -22,4 +56,17 @@ for dev in /sys/bus/pci/devices/*; do
     case $(cat "$dev/class" 2>/dev/null) in 0x0200*) ;; *) continue ;; esac
     [ -w "$dev/power/wakeup" ] && echo disabled > "$dev/power/wakeup"
 done
+# Firmware that sets the "low power S0" flag (most Intel laptops since Tiger Lake) makes Linux sleep with s2idle,
+# which keeps the CPU, the memory and every device powered and only reaches a low state when every driver cooperates:
+# a ThinkBook 21DM (i5-1235U) offered S3 ("supports S0 S3 S4 S5") but suspended with s2idle and lost 4% of the
+# battery per hour with the lid closed (#121). S3 needs no driver to cooperate, so it is used whenever the firmware
+# lists it. androidboot.pc.mem_sleep=s2idle (GRUB) keeps the kernel's choice for a machine whose S3 fails;
+# so does `setprop persist.vendor.pc.mem_sleep s2idle` (a PC that wakes by itself from S3), applied at the next boot.
+mem_sleep=/sys/power/mem_sleep
+case $(cat "$mem_sleep" 2>/dev/null) in
+    *deep*) case "$(getprop ro.boot.pc.mem_sleep)$(getprop persist.vendor.pc.mem_sleep)" in
+        *s2idle*) ;;
+        *) echo deep > "$mem_sleep" ;;
+    esac ;;
+esac
 exit 0

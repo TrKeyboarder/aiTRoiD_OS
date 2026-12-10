@@ -28,6 +28,17 @@ release_phantom_keyboard() {
 }
 
 release_phantom_keyboard
+# A PC locks as soon as its screen turns off (AOSP waits 5 s), once per user, so a later choice in
+# Settings > Security > Screen lock stays.
+for dir in /data/system/users/*/; do
+    user=$(basename "$dir")
+    case "$user" in
+        ''|*[!0-9]*) continue ;;
+    esac
+    [ "$(settings --user "$user" get secure pc_lock_immediately)" = null ] || continue
+    settings --user "$user" put secure lock_screen_lock_after_timeout 0
+    settings --user "$user" put secure pc_lock_immediately 1
+done
 CHASSIS=$(cat /sys/class/dmi/id/chassis_type 2>/dev/null)
 case "$CHASSIS" in
     # SMBIOS: 30 tablet, 32 detachable

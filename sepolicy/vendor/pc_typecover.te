@@ -1,0 +1,18 @@
+# pc-typecover.sh (touch/): on the Surface Go 2, watches the Type Cover's mouse input and puts the touchpad
+# back in touchpad mode when it was left as a mouse (#238).
+type pc_typecover, domain;
+type pc_typecover_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(pc_typecover)
+
+allow pc_typecover vendor_shell_exec:file rx_file_perms;
+allow pc_typecover vendor_toolbox_exec:file rx_file_perms;
+
+# /sys/class/dmi/id (the model) and /sys/class/input (the cover's inputs); hid-multitouch's bind and unbind,
+# and the USB device's authorized.
+r_dir_file(pc_typecover, sysfs)
+allow pc_typecover sysfs:file w_file_perms;
+
+# The mouse input's /dev/input/eventN, read only.
+allow pc_typecover input_device:dir r_dir_perms;
+allow pc_typecover input_device:chr_file r_file_perms;

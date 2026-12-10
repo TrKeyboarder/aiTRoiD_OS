@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Defaults of the Google apps edition that Googlebook's preferred-apps/google-desktop.xml leaves to a choice
+     there, so Android never asks which app to use: Viewer edits images (Photos and Canvas also can) and
+     Calendar opens calendar files (Text and Viewer also can). Installed in every edition as
+     /product/etc/preferred-apps/pc-google-apps.xml: where these apps are missing (microG), nothing is set.
+     Android applies the folder to each person when they are set up; PcPreferredApps applies it to the
+     people set up before. -->
+<preferred-activities>
+    <item name="com.google.android.desktop.backpack.client/.app.gateway">
+        <filter>
+            <action name="android.intent.action.EDIT" />
+            <cat name="android.intent.category.DEFAULT" />
+            <scheme name="content" />
+            <type name="image/avif" />
+            <type name="image/bmp" />
+            <type name="image/gif" />
+            <type name="image/heic" />
+            <type name="image/heic-sequence" />
+            <type name="image/heif" />
+            <type name="image/heif-sequence" />
+            <type name="image/jpeg" />
+            <type name="image/png" />
+            <type name="image/vnd.microsoft.icon" />
+            <type name="image/vnd.wap.wbmp" />
+            <type name="image/webp" />
+            <type name="image/x-adobe-dng" />
+            <type name="image/x-canon-cr2" />
+            <type name="image/x-fuji-raf" />
+            <type name="image/x-icon" />
+            <type name="image/x-ms-bmp" />
+            <type name="image/x-nikon-nef" />
+            <type name="image/x-nikon-nrw" />
+            <type name="image/x-olympus-orf" />
+            <type name="image/x-panasonic-rw2" />
+            <type name="image/x-pentax-pef" />
+            <type name="image/x-samsung-srw" />
+            <type name="image/x-sony-arw" />
+        </filter>
+    </item>
+    <item name="com.google.android.calendar/.ICalLauncher">
+        <filter>
+            <action name="android.intent.action.VIEW" />
+            <cat name="android.intent.category.DEFAULT" />
+            <scheme name="content" />
+            <type name="text/calendar" />
+            <type name="application/ics" />
+        </filter>
+    </item>
+</preferred-activities>

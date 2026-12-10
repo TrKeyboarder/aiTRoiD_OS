@@ -7,9 +7,15 @@ modalias_handling enabled
 /dev/rfkill               0660   bluetooth  bluetooth
 # USB webcams: the external camera HAL runs as cameraserver, in the group camera.
 /dev/video*               0660   system     camera
+# Cameras behind an IPU6: libcamera (in the camera HAL, cameraserver) walks the media graph and sets up the sensor.
+/dev/media*               0660   system     camera
+/dev/v4l-subdev*          0660   system     camera
 
 # Brightness: the composer (drm_hwcomposer, user system) writes the panel's backlight itself.
 /sys/class/backlight/*    brightness    0664   system     system
+
+# Keyboard backlight of MacBooks (applesmc): system_server writes it when the keyboard backlight keys are pressed (#158).
+/sys/class/leds/smc::kbd_backlight    brightness    0664   system     system
 
 # WWAN modems' control channel (MBIM/QMI, /dev/cdc-wdmN), which pc-modemd (root) opens for mobile data and GPS.
 # Its class is usbmisc, and ueventd makes no node for a usb* class it is not told about (#94).
@@ -17,3 +23,6 @@ subsystem usbmisc
     devname uevent_devname
     dirname /dev
 /dev/cdc-wdm*             0660   root       root
+
+# Linux containers mount FUSE (AppImages, sshfs) through /dev/fuse, which they see with the host mode.
+/dev/fuse                 0666   root       root

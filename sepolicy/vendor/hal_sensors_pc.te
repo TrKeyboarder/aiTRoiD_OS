@@ -8,3 +8,6 @@ init_daemon_domain(hal_sensors_pc)
 # /sys/bus/iio/devices links to each device's folder under its bus (HID, I2C, ACPI), which genfscon
 # cannot name one by one.
 r_dir_file(hal_sensors_pc, sysfs)
+
+# The accelerometer's sampling_frequency (a HID sensor hub streams at its own rate otherwise).
+allow hal_sensors_pc sysfs:file w_file_perms;

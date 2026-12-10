@@ -1,0 +1,241 @@
+From: LineageOS for PCs (Dell Latitude 7490 report)
+Subject: [PATCH] misc: uid_sys_stats: per-UID CPU time for Android
+
+Android's battery statistics read /proc/uid_cputime/show_uid_stat and write
+the UIDs of removed apps to /proc/uid_cputime/remove_uid_range. Only the
+Android Common Kernel has them (CONFIG_UID_SYS_STATS): on this kernel each
+removal logged "remove_uid_range: open failed: ENOENT" (1,260 lines in one
+boot) and the per-app CPU time stayed empty.
+
+The same files, from an upstream kernel: the sched_process_exit tracepoint
+adds the time of each task that exits to its UID, and a read adds the time
+of the live tasks. The I/O statistics of the original (/proc/uid_io) are
+left out.
+---
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index 390256e..4eeac79 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -634,6 +634,16 @@ config MCHP_LAN966X_PCI
+ 	    - lan966x-miim (MDIO_MSCC_MIIM)
+ 	    - lan966x-switch (LAN966X_SWITCH)
+ 
++config UID_SYS_STATS
++	bool "Per-UID CPU time for Android (/proc/uid_cputime)"
++	depends on PROC_FS && TRACEPOINTS
++	help
++	  The CPU time each UID spent in user and system space, in
++	  /proc/uid_cputime/show_uid_stat, and remove_uid_range to forget
++	  removed UIDs. Android's battery statistics read them. The same
++	  interface as the Android Common Kernel's uid_sys_stats, without
++	  its I/O statistics.
++
+ source "drivers/misc/c2port/Kconfig"
+ source "drivers/misc/eeprom/Kconfig"
+ source "drivers/misc/cb710/Kconfig"
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index fed47c7..8af180c 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -67,6 +67,7 @@ obj-$(CONFIG_TMR_INJECT)	+= xilinx_tmr_inject.o
+ obj-$(CONFIG_TPS6594_ESM)	+= tps6594-esm.o
+ obj-$(CONFIG_TPS6594_PFSM)	+= tps6594-pfsm.o
+ obj-$(CONFIG_NSM)		+= nsm.o
++obj-$(CONFIG_UID_SYS_STATS)	+= uid_sys_stats.o
+ obj-$(CONFIG_MARVELL_CN10K_DPI)	+= mrvl_cn10k_dpi.o
+ lan966x-pci-objs		:= lan966x_pci.o
+ lan966x-pci-objs		+= lan966x_pci.dtbo.o
+diff --git a/drivers/misc/uid_sys_stats.c b/drivers/misc/uid_sys_stats.c
+new file mode 100644
+index 0000000..9f7d7d2
+--- /dev/null
++++ b/drivers/misc/uid_sys_stats.c
+@@ -0,0 +1,188 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * /proc/uid_cputime for Android: the CPU time of each UID, in user and system space, which Android's
++ * battery statistics read (KernelCpuUidUserSysTimeReader). The Android Common Kernel's uid_sys_stats
++ * has these files; this is the same interface on an upstream kernel. The time of the tasks that
++ * exited is kept per UID (from the sched_process_exit tracepoint); the time of the live tasks is
++ * added on each read.
++ *
++ * show_uid_stat:    "<uid>: <user time in us> <system time in us>" per UID, monotonic for a boot
++ * remove_uid_range: "<first>-<last>" forgets those UIDs (an app removed)
++ */
++
++#include <linux/cred.h>
++#include <linux/hashtable.h>
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/proc_fs.h>
++#include <linux/rcupdate.h>
++#include <linux/sched/cputime.h>
++#include <linux/sched/signal.h>
++#include <linux/seq_file.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++#include <linux/user_namespace.h>
++#include <trace/events/sched.h>
++
++#define UID_HASH_BITS	10
++
++struct uid_entry {
++	uid_t uid;
++	/* Tasks that exited, in ns. */
++	u64 utime;
++	u64 stime;
++	/* Live tasks, in ns, counted again on each read. */
++	u64 active_utime;
++	u64 active_stime;
++	struct hlist_node hash;
++};
++
++static DEFINE_HASHTABLE(hash_table, UID_HASH_BITS);
++/* Taken from the exit tracepoint, which runs with preemption off: no sleeping under it. */
++static DEFINE_SPINLOCK(uid_lock);
++
++static struct uid_entry *find_or_register_uid(uid_t uid)
++{
++	struct uid_entry *entry;
++
++	hash_for_each_possible(hash_table, entry, hash, uid)
++		if (entry->uid == uid)
++			return entry;
++
++	entry = kzalloc(sizeof(*entry), GFP_ATOMIC);
++	if (!entry)
++		return NULL;
++	entry->uid = uid;
++	hash_add(hash_table, &entry->hash, uid);
++	return entry;
++}
++
++static uid_t uid_of(struct task_struct *task)
++{
++	return from_kuid_munged(&init_user_ns, task_uid(task));
++}
++
++static int uid_cputime_show(struct seq_file *m, void *v)
++{
++	struct task_struct *process, *task;
++	struct uid_entry *entry;
++	u64 utime, stime;
++	int bkt;
++
++	spin_lock(&uid_lock);
++	hash_for_each(hash_table, bkt, entry, hash) {
++		entry->active_utime = 0;
++		entry->active_stime = 0;
++	}
++
++	rcu_read_lock();
++	for_each_process_thread(process, task) {
++		/* An exiting task is counted with the exited ones, once it reaches the tracepoint. */
++		if (task->flags & PF_EXITING)
++			continue;
++		entry = find_or_register_uid(uid_of(task));
++		if (!entry)
++			continue;
++		task_cputime_adjusted(task, &utime, &stime);
++		entry->active_utime += utime;
++		entry->active_stime += stime;
++	}
++	rcu_read_unlock();
++
++	hash_for_each(hash_table, bkt, entry, hash)
++		seq_printf(m, "%u: %llu %llu\n", entry->uid,
++			   div_u64(entry->utime + entry->active_utime, NSEC_PER_USEC),
++			   div_u64(entry->stime + entry->active_stime, NSEC_PER_USEC));
++	spin_unlock(&uid_lock);
++	return 0;
++}
++
++static int uid_cputime_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, uid_cputime_show, NULL);
++}
++
++static const struct proc_ops uid_cputime_fops = {
++	.proc_open	= uid_cputime_open,
++	.proc_read	= seq_read,
++	.proc_lseek	= seq_lseek,
++	.proc_release	= single_release,
++};
++
++static ssize_t uid_remove_write(struct file *file, const char __user *buffer, size_t count,
++				loff_t *ppos)
++{
++	struct uid_entry *entry;
++	struct hlist_node *tmp;
++	char input[64];
++	char *last;
++	u32 start, end;
++	int bkt;
++
++	if (count >= sizeof(input))
++		return -EINVAL;
++	if (copy_from_user(input, buffer, count))
++		return -EFAULT;
++	input[count] = '\0';
++
++	last = strchr(input, '-');
++	if (!last)
++		return -EINVAL;
++	*last++ = '\0';
++	if (kstrtou32(strim(input), 10, &start) || kstrtou32(strim(last), 10, &end) || start > end)
++		return -EINVAL;
++
++	spin_lock(&uid_lock);
++	hash_for_each_safe(hash_table, bkt, tmp, entry, hash) {
++		if (entry->uid < start || entry->uid > end)
++			continue;
++		hash_del(&entry->hash);
++		kfree(entry);
++	}
++	spin_unlock(&uid_lock);
++	return count;
++}
++
++static const struct proc_ops uid_remove_fops = {
++	.proc_write	= uid_remove_write,
++	.proc_lseek	= noop_llseek,
++};
++
++/* do_exit() calls it after PF_EXITING is set: the task's time moves to the exited ones. */
++static void uid_cputime_exit(void *data, struct task_struct *task, bool group_dead)
++{
++	struct uid_entry *entry;
++	u64 utime, stime;
++
++	task_cputime_adjusted(task, &utime, &stime);
++	spin_lock(&uid_lock);
++	entry = find_or_register_uid(uid_of(task));
++	if (entry) {
++		entry->utime += utime;
++		entry->stime += stime;
++	}
++	spin_unlock(&uid_lock);
++}
++
++static int __init uid_sys_stats_init(void)
++{
++	struct proc_dir_entry *dir = proc_mkdir("uid_cputime", NULL);
++	int ret;
++
++	if (!dir)
++		return -ENOMEM;
++	if (!proc_create("show_uid_stat", 0444, dir, &uid_cputime_fops) ||
++	    !proc_create("remove_uid_range", 0222, dir, &uid_remove_fops)) {
++		ret = -ENOMEM;
++		goto out;
++	}
++	ret = register_trace_sched_process_exit(uid_cputime_exit, NULL);
++	if (!ret)
++		return 0;
++out:
++	remove_proc_subtree("uid_cputime", NULL);
++	return ret;
++}
++device_initcall(uid_sys_stats_init);

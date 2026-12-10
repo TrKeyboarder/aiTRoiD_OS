@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: CC0-1.0
+# libcamera's runtime configuration (/vendor/etc/libcamera/configuration.yaml); the options are described in
+# Documentation/runtime_configuration.rst of libcamera.
+%YAML 1.1
+---
+version: 1
+configuration:
+  # Only the simple pipeline handler is built.
+  pipelines_match_list:
+    - simple
+  pipelines:
+    simple:
+      supported_devices:
+        # Intel IPU6 ISYS (Surface Pro 9, #130): the software ISP turns its raw Bayer frames into RGB. The packed 10-bit
+        # formats overflow the CSI-2 receiver's FIFO in the binned modes ("Transfer FIFO overflow"); unpacked ones
+        # stream fine (bayer_packing comes from camera/libcamera/patches/0001).
+        - driver: intel-ipu6
+          software_isp: true
+          bayer_packing: unpacked
+  software_isp:
+    # Debayering threads on the CPU (default 2): the Surface Pro 9 has 10 or 12 cores.
+    threads: 4

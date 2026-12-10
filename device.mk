@@ -32,6 +32,7 @@ PRODUCT_PACKAGES += \
     vulkan.radeon \
     vulkan.intel \
     vulkan.intel_hasvk \
+    vulkan.nouveau \
     vulkan.virtio \
     iHD_drv_video \
     vainfo \
@@ -47,6 +48,12 @@ PRODUCT_PACKAGES += \
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=mesa \
     ro.opengles.version=196610
+
+# OpenGL on NVIDIA from Turing to Ada stays on nouveau's own driver: Mesa's loader would pick Zink on NVK
+# there, which no NVIDIA card has run on Android yet. Blackwell gets Zink anyway (nouveau's OpenGL stops at
+# Ada). Mesa reads NOUVEAU_USE_ZINK from debug.mesa.nouveau.use.zink, which apps can read; to try Zink:
+# setprop debug.mesa.nouveau.use.zink true, then restart the framework (until the next boot).
+PRODUCT_VENDOR_PROPERTIES += debug.mesa.nouveau.use.zink=false
 
 # apexd waits 1 s for each APEX's device-mapper node, which ueventd creates. On a laptop with many devices
 # (Dell Latitude 7420: Wi-Fi, LTE modem, Thunderbolt, webcam, sensors) ueventd is still loading modules one
@@ -88,8 +95,14 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/rootdir/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc \
     device/pc/pc_x86_64/rootdir/pc-modprobe.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-modprobe.sh \
     device/pc/pc_x86_64/rootdir/pc-drivers.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-drivers.sh \
+    device/pc/pc_x86_64/rootdir/pc-gpu-power.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-gpu-power.sh \
     device/pc/pc_x86_64/rootdir/pc-slow-modules.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-slow-modules.sh \
     device/pc/pc_x86_64/rootdir/pc-tablet.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-tablet.sh \
+    device/pc/pc_x86_64/rootdir/pc-camera.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-camera.sh \
+    device/pc/pc_x86_64/rootdir/pc-crypto.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-crypto.sh \
+    device/pc/pc_x86_64/rootdir/pc-facetimehd.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-facetimehd.sh \
+    device/pc/pc_x86_64/rootdir/pc-facetimehd-firmware.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-facetimehd-firmware.sh \
+    device/pc/pc_x86_64/camera/facetimehd-firmware-README.txt:$(TARGET_COPY_OUT_VENDOR)/firmware/facetimehd/README.txt \
     device/pc/pc_x86_64/rootdir/pc-wakeup.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-wakeup.sh \
     device/pc/pc_x86_64/rootdir/pc-audio.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-audio.sh \
     device/pc/pc_x86_64/rootdir/pc-headless-apps.sh:$(TARGET_COPY_OUT_VENDOR)/bin/pc-headless-apps.sh \
@@ -104,10 +117,18 @@ PRODUCT_COPY_FILES += \
 
 # Firmware for GPUs, Wi-Fi, Bluetooth and the rest (the kernel loads the .xz/.zst files as they are).
 # PC_FIRMWARE_DIR: a linux-firmware tree inside the source tree (kernel/stage_firmware.sh copies the host's).
+# Its symlinks go in as symlinks, through the install_symlink modules stage_firmware.sh writes to the tree's
+# Android.bp (pc_firmware_links). Copied, a link to a file was a second copy of it (437 MB of linux-firmware),
+# and a link to a folder came out as an empty file: the GSP firmware of most NVIDIA GPUs from Turing on
+# (nvidia/ga106/gsp -> ../ga102/gsp) and Intel's sof-ace-tplg were missing (#257). A tree without that
+# Android.bp (staged before it existed) still gets its links to files as copies.
 PC_FIRMWARE_DIR ?= vendor/pc/firmware
-PC_FIRMWARE_FILES := $(shell cd $(PC_FIRMWARE_DIR) 2>/dev/null && find . \( -type f -o -type l \) -printf '%P\n' | grep -v '[: ]')
+PC_FIRMWARE_LINKS_BP := $(wildcard $(PC_FIRMWARE_DIR)/Android.bp)
+PC_FIRMWARE_FILES := $(shell cd $(PC_FIRMWARE_DIR) 2>/dev/null && \
+    find . $(if $(PC_FIRMWARE_LINKS_BP),-type f -not -path ./Android.bp,-xtype f) -printf '%P\n' | grep -v '[: ]')
 PRODUCT_COPY_FILES += \
     $(foreach f,$(PC_FIRMWARE_FILES),$(PC_FIRMWARE_DIR)/$(f):$(TARGET_COPY_OUT_VENDOR)/firmware/$(f))
+PRODUCT_PACKAGES += $(if $(PC_FIRMWARE_LINKS_BP),pc_firmware_links)
 
 # Broadcom's wl (kernel/build_wl.sh) comes with a license that has to accompany every copy of it.
 PC_KERNEL_OUT ?= out/kernel-pc
@@ -124,6 +145,12 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.ethernet.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.ethernet.xml \
     frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml
+
+# The feature Google's desktop apps require, as a Googlebook declares it (Chrome for desktop has
+# uses-feature com.google.desktop.gms): the Play Store, or the Aurora Store on microG, then offers and
+# updates the desktop Chrome instead of the phone one.
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/rootdir/pc-desktop-gms.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/pc-desktop-gms.xml
 
 # Boot log: the live log as a terminal instead of the boot animation (bootlog/, pc-bootlog.rc).
 PRODUCT_PACKAGES += pc-bootlog pc-prepare
@@ -144,9 +171,20 @@ PRODUCT_PACKAGES += \
     vulkan.pc \
     pc-vulkan-probe
 
+# curl: pc-facetimehd-firmware.sh downloads the FaceTime HD camera's firmware from Apple with range requests.
+PRODUCT_PACKAGES += curl
+# xz for pc-facetimehd-firmware.sh (toybox has none): xzcat/
+PRODUCT_PACKAGES += pc-xzcat
+
 # SurfaceFlinger's client target in BGRA_8888 (DRM ARGB8888): every KMS driver scans it out, while
 # virtio-gpu (QEMU/KVM) refuses RGBA_8888 framebuffers and the screen stays black.
 PRODUCT_VENDOR_PROPERTIES += ro.surface_flinger.default_composition_pixel_format=5
+
+# Background blur (#248): SurfaceFlinger blurs behind translucent windows and WindowManager turns on
+# window blurs, so the PC's shade panels, taskbar, app library and Overview get frosted backgrounds.
+# Settings > System > Taskbar > Transparency and blur (pc_ui_blur) turns them off; Allow window-level
+# blurs, Reduce transparency and battery saver do too.
+PRODUCT_VENDOR_PROPERTIES += ro.surface_flinger.supports_background_blur=1
 
 # Java heap: without dalvik.vm.heap* every process, system_server too, is capped at 16 MB. PC values:
 # 384 MB for an app, 512 MB for one that asks for a large heap. No more: ART's compacting GC reserves
@@ -202,6 +240,11 @@ PRODUCT_SYSTEM_EXT_PROPERTIES += ro.pm.ignore_32bit_abi_preference=true
 # with screens out of phase only the pacesetter's frames reach the screen on time.
 PRODUCT_SYSTEM_EXT_PROPERTIES += ro.surface_flinger.pacesetter_prefers_internal=true
 
+# No touch boost. SurfaceFlinger's touch timer (200 ms by default) forces the highest refresh rate on every
+# touch event; a 24 fps video that had put the panel at 47.97 Hz switched back to 59.96 Hz on each touch and
+# the screen blacked out for a moment during the mode change (#174). A mouse sends no touch hint.
+PRODUCT_SYSTEM_EXT_PROPERTIES += ro.surface_flinger.set_touch_timer_ms=0
+
 $(call inherit-product, frameworks/av/services/audiopolicy/audio_policy_config_vendor_1.mk)
 $(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
 PRODUCT_COPY_FILES += \
@@ -212,17 +255,28 @@ PRODUCT_COPY_FILES += \
 # Wi-Fi (nl80211, no vendor HAL) and Bluetooth (HCI user channel on any controller).
 PRODUCT_PACKAGES += \
     wpa_supplicant \
+    hostapd \
     pc-radios.sh \
+    pc-oled.sh \
     android.hardware.bluetooth-service.default
+# Brightness of the Samsung Galaxy Book 12's OLED panel (lights/pc-oled.sh): the tool is our fork of Teetoow's
+# (external/SamsungGalaxyBook12, patches/apply.sh adds its Android.bp), built when that project is in the tree.
+ifneq ($(wildcard external/SamsungGalaxyBook12/Android.bp),)
+PRODUCT_PACKAGES += pc-oled-brightness
+endif
 PRODUCT_VENDOR_PROPERTIES += \
     wifi.interface=wlan0 \
     wifi.direct.interface=p2p-dev-wlan0
+# Qualcomm Rome controllers (QCA6174/QCA9377) answer the Android vendor capabilities query as if they did
+# APCF scan filtering; the stack then sends 0xfd57, gets an answer with another opcode and aborts, so
+# Bluetooth crashed in a loop (#146). A PC has no use for the phone-only vendor commands: the stack skips them.
 # Bluetooth starts only the profiles a device turns on: with none set it ran GATT and hearing aids
 # only, so headphones paired but never played (no A2DP or HFP) and keyboards and mice never connected
 # (no HID host). A PC's profiles; LE Audio stays off, as no controller here does it reliably. Class of
 # device: a laptop computer with networking, capturing, object transfer and audio.
 PRODUCT_VENDOR_PROPERTIES += \
     bluetooth.device.class_of_device=58,1,12 \
+    bluetooth.core.le.vendor_capabilities.enabled=false \
     bluetooth.profile.a2dp.source.enabled=true \
     bluetooth.profile.avrcp.target.enabled=true \
     bluetooth.profile.hfp.ag.enabled=true \
@@ -245,9 +299,34 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
     frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
 
-# Touchpad calibration (touch/idc): libgestures reads gestureProp.* from the device's IDC file.
+# Touch input configuration (touch/idc): libgestures reads gestureProp.* from the device's IDC file,
+# and QEMU's absolute pointing devices (usb-tablet, virtio-tablet-pci) become touch screens through
+# touch.emulateTouch (patches/frameworks/native). Install the QEMU file under every name Android can
+# see: the current and old USB product names, the virtio name, and the virtio vendor/product ID
+# (Vendor/Product alone cannot name the USB tablet: QEMU's mouse, tablet and keyboard share
+# 0627:0001).
 PRODUCT_COPY_FILES += \
-    device/pc/pc_x86_64/touch/idc/Vendor_04f3_Product_009a.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_04f3_Product_009a.idc
+    device/pc/pc_x86_64/touch/idc/Vendor_04f3_Product_009a.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_04f3_Product_009a.idc \
+    device/pc/pc_x86_64/touch/idc/Vendor_3175_Product_a001.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_3175_Product_a001.idc \
+    device/pc/pc_x86_64/touch/idc/QEMU_Tablet.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/QEMU_USB_Tablet.idc \
+    device/pc/pc_x86_64/touch/idc/QEMU_Tablet.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/QEMU_QEMU_USB_Tablet.idc \
+    device/pc/pc_x86_64/touch/idc/QEMU_Tablet.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/QEMU_Virtio_Tablet.idc \
+    device/pc/pc_x86_64/touch/idc/QEMU_Tablet.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_0627_Product_0003.idc
+
+# Built-in laptop keyboard (i8042): arrow keys do not turn with the display (keyboard/).
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/keyboard/Vendor_0001_Product_0001.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_0001_Product_0001.idc
+# Built-in controller of the Lenovo Legion Go 2 (xpad, 17ef:61eb): triggers and right stick on the axes
+# Android expects (gamepad/).
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/gamepad/Vendor_17ef_Product_61eb_Version_0100.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/Vendor_17ef_Product_61eb_Version_0100.kl
+# Keyboard backlight of MacBooks with applesmc (touch/idc/apple-kbd-backlight.idc): the internal USB keyboards
+# of the 2007-2015 models are the product ids 0223-0264 of Apple (ANSI, ISO and JIS of each generation).
+APPLE_KBD_PRODUCTS := 0223 0224 0225 0230 0231 0232 0236 0237 0238 023f 0240 0241 0242 0243 0244 \
+    0245 0246 0247 0249 024a 024b 024c 024d 024e 0252 0253 0254 0258 0259 025a 0262 0263 0264 \
+    0272 0273 0274 0290 0291 0292
+PRODUCT_COPY_FILES += $(foreach id,$(APPLE_KBD_PRODUCTS),\
+    device/pc/pc_x86_64/touch/idc/apple-kbd-backlight.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_05ac_Product_$(id).idc)
 
 # Touch screens and pens of Surface devices with Intel IPTS: iptsd (external/iptsd, our fork of
 # linux-surface's) turns the raw data of the kernel's IPTS and ITHC drivers into touches through uinput.
@@ -260,12 +339,40 @@ PRODUCT_PACKAGES += \
     iptsd.conf \
     iptsd-presets
 
+# The Surface Go 2's Type Cover touchpad back in touchpad mode when it is left as a mouse (touch/pc-typecover.sh,
+# #238); other PCs skip it.
+PRODUCT_PACKAGES += \
+    pc-typecover.sh \
+    pc-typecover.rc
+
 # Cameras: USB webcams through the external camera HAL.
 PRODUCT_PACKAGES += android.hardware.camera.provider-V1-external-service
 PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/camera/external_camera_config.xml:$(TARGET_COPY_OUT_VENDOR)/etc/external_camera_config.xml \
+    device/pc/pc_x86_64/camera/external_camera_config_portrait_panel.xml:$(TARGET_COPY_OUT_VENDOR)/etc/external_camera_config_portrait_panel.xml \
     device/pc/pc_x86_64/camera/media_profiles_V1_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_profiles_V1_0.xml \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
+
+# Cameras behind an Intel IPU6 (#130): libcamera's camera HAL (BoardConfig.mk builds it with aospext) behind LineageOS'
+# AIDL provider for camera HAL modules (ICameraProvider/internal/0), which loads camera.<ro.hardware.camera>.so.
+# libcamera-cam is libcamera's cam tool, for testing from a root shell with the provider stopped.
+ifneq ($(wildcard external/libcamera-upstream/meson.build),)
+PRODUCT_PACKAGES += \
+    android.hardware.camera.provider-service.lineage \
+    camera.libcamera \
+    libcamera \
+    libcamera-base \
+    libcamera-cam \
+    ipa_softisp.so \
+    ipa_softisp.so.sign \
+    softisp_ipa_proxy
+PRODUCT_VENDOR_PROPERTIES += ro.hardware.camera=libcamera
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/camera/libcamera/configuration.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/configuration.yaml \
+    device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov5693.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov5693.yaml \
+    device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov13858.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov13858.yaml \
+    external/libcamera-upstream/src/ipa/softisp/data/uncalibrated.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/uncalibrated.yaml
+endif
 
 # Installer, run from the live ISO: the PcInstaller app and its root service (packages/apps/PcInstaller).
 PRODUCT_PACKAGES += \
@@ -312,6 +419,24 @@ PRODUCT_PACKAGES += \
     PcDisks \
     PcRemote
 
+# What differs between the editions in one system image (editions/): the image editor and the file manager's
+# quick viewer are PcViewer on microG and Google's Viewer on the Google apps edition, through two pairs of
+# overlays in /system/overlay switched by its config.xml (the Google apps edition puts
+# overlay-config-google.xml there, addons/make_addon.py). pc-google-apps.xml adds the defaults
+# Googlebook's own preferred-apps file leaves to a choice; it sets nothing where Google's apps are missing.
+# PcPreferredApps applies the preferred-apps files to people set up before an update brought them, where
+# Android would otherwise ask which app to use.
+PRODUCT_PACKAGES += \
+    PcViewerFrameworkOverlay \
+    PcViewerDocumentsUIOverlay \
+    PcGoogleViewerFrameworkOverlay \
+    PcGoogleViewerDocumentsUIOverlay \
+    PcPreferredApps
+
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/editions/overlay-config.xml:$(TARGET_COPY_OUT_SYSTEM)/overlay/config/config.xml \
+    device/pc/pc_x86_64/editions/preferred-apps-pc-google.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/preferred-apps/pc-google-apps.xml
+
 # Ad blocking (packages/apps/PcAdBlock: block lists the person adds, hosts file bound over /system/etc/hosts)
 # and root access (packages/apps/PcRoot: the root manager, pc-rootd and su; off until switched on in
 # Settings > System > Root access). Their interface is in Settings.
@@ -323,8 +448,50 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     PcNetwork
 
-# ARM (arm64) apps through Google's libndk_translation native bridge. Proprietary, so it lives in the
-# local vendor/pc-ndk-local (never pushed): builds without it simply have no ARM translation.
+# CapivaConnect (packages/apps/CapivaConnect): the phone link with the CapivaConnect phone app (KDE Connect
+# protocol), and the phone panel of the status bar. Off until switched on in Settings > Connected devices.
+PRODUCT_PACKAGES += \
+    CapivaConnect
+
+# Mobile mode (frameworks/base docs/pc-mobile-mode.md): the device profiles chosen in Settings > System > Device for
+# Play Store, in /product/etc/pc-device-profiles, and the enforce file the marked apps read.
+PRODUCT_PACKAGES += \
+    pc-device-profile-galaxy_s25 \
+    pc-device-profile-hw_mate20 \
+    pc-device-profile-mi_a1 \
+    pc-device-profile-nk_drx \
+    pc-device-profile-nothing_p1 \
+    pc-device-profile-op_8_pro \
+    pc-device-profile-oppo_r17 \
+    pc-device-profile-pixel_9a \
+    pc-device-profile-pixel_tablet \
+    pc-device-profile-poco_f1 \
+    pc-device-profile-px_9_fold \
+    pc-device-profile-rm_5i \
+    pc-device-profile-rm_5_pro \
+    pc-device-profile-rm_7 \
+    pc-device-profile-rm_note_12_4g \
+    pc-device-profile-sm_a13_5g \
+    pc-device-profile-sm_f34_5g \
+    pc-device-profile-sm_j5_prime \
+    pc-device-profile-sm_s20_plus \
+    pc-device-profile-sm_s25u \
+    pc-device-profile-xm_11a \
+    pc-device-profile-xp_5_dual \
+    pc-mobile-mode-selinux-enforce
+
+# Settings > Display > Font offers the system's own families (Roboto, Google Sans Flex, Roboto Flex, Source Sans
+# Pro, Noto Serif) and these two, OFL, from LineageOS' external/google-fonts. They are in no font family of the
+# system: Settings installs the chosen one through FontManager, like a font the person adds.
+$(call inherit-product, external/google-fonts/lato/fonts.mk)
+$(call inherit-product, external/google-fonts/rubik/fonts.mk)
+# Comfortaa (SIL OFL, fonts/Comfortaa-OFL.txt), a variable font: copied, not a Soong module.
+PRODUCT_COPY_FILES += \
+    device/pc/pc_x86_64/fonts/Comfortaa-VariableFont_wght.ttf:$(TARGET_COPY_OUT_PRODUCT)/fonts/Comfortaa-VariableFont_wght.ttf
+
+# ARM apps: arm64 through Google's libndk_translation, 32-bit ARM through Intel Houdini (its houdini/ folder,
+# which ndk_translation.mk requires). Proprietary, so they live in the local vendor/pc-ndk-local (never pushed):
+# builds without it simply have no ARM translation.
 $(call inherit-product-if-exists, vendor/pc-ndk-local/ndk_translation.mk)
 
 # CapivaRDP, the RDP client (br.com.capivapp.rdpclient), in both editions. Gradle and NDK build, so it comes as
@@ -336,3 +503,7 @@ $(call inherit-product-if-exists, vendor/capivapp/capivapp.mk)
 # (PC_CHROMIUM_CERT), the build keeps Jelly.
 $(call inherit-product, device/pc/pc_x86_64/browser/chromium.mk)
 
+# BackTalk (screen reader, the Ctrl+Alt+Z target) and eSpeak NG (speech engine) in the microG edition; the
+# Google apps edition hides them and keeps TalkBack and Google's voice. Upstream APKs fetched by
+# a11y/fetch_a11y.sh into the local vendor/pc-a11y-local (never pushed); without it the build has neither.
+$(call inherit-product, device/pc/pc_x86_64/a11y/a11y.mk)

@@ -2,3 +2,7 @@
 # module loads. rootdir/pc-slow-modules.sh loads them instead, in its own process.
 # hp-wmi: 2 s on an HP Pavilion x360, enough for apexd to give up on its dm-verity devices (#80).
 blocklist hp_wmi
+
+# facetimehd: its probe runs the camera's whole start-up and fails without Apple's firmware, which only exists once the
+# person downloads it; rootdir/pc-facetimehd.sh loads it when the firmware is there.
+blocklist facetimehd

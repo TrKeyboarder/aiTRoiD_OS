@@ -68,6 +68,25 @@ wait_for_cards() {
     done
 }
 
+# A SoundWire laptop (SOF) gets its card last: the machine driver (snd-soc-sof-sdw) is loaded after the
+# SoundWire codecs', seconds after the controller, and no card exists before that (#162: it showed up one
+# second after this script had given up). A DSP controller that is bound with no card yet is waited for
+# (40 s at most).
+has_dsp_without_card() {
+    for device in /sys/bus/pci/drivers/sof-audio-pci-*/0000:*; do
+        [ -e "$device" ] || continue
+        ls -d "$device"/sound/card* "$device"/*/sound/card* >/dev/null 2>&1 || return 0
+    done
+    return 1
+}
+
+wait_for_dsp_card() {
+    for _ in $(seq 80); do
+        has_dsp_without_card || return
+        sleep 0.5
+    done
+}
+
 wait_for_card0() {
     for _ in $(seq 40); do
         # An AVS card has its PCMs but no codec file.
@@ -111,11 +130,27 @@ probe_again() {
     [ -n "$again" ] && log "probed again:$again" && wait_for_cards
 }
 
+# A codec that idles is powered down, and some firmware (Apple's EFI on a MacBookAir7,2's CS4208, #161) writes
+# the codec's subsystem id and pin setup only at power-on: powered down between the probe below and the move
+# to card 0, the codec came back with its factory values, the kernel applied no Mac fixup and the speaker
+# amplifier (GPIO0) stayed off. The codecs stay powered until the cards are in place.
+POWER_SAVE=/sys/module/snd_hda_intel/parameters/power_save
+
+keep_codecs_powered() {
+    [ -w "$POWER_SAVE" ] || return 0
+    saved_power_save=$(cat "$POWER_SAVE")
+    echo 0 > "$POWER_SAVE"
+}
+
+restore_power_save() {
+    [ -n "$saved_power_save" ] && echo "$saved_power_save" > "$POWER_SAVE"
+}
+
 # On a card with a DSP (SOF) the built-in microphones are their own capture PCM, named DMIC, and not the
 # headset's on device 0 that the audio HAL opens by default; Intel AVS makes them a card of their own,
 # named DMIC (#59). Hand the HAL that PCM (vendor.audio.mic.alsa, read each time a stream opens).
 find_mic() {
-    grep -l '^id: DMIC$' /proc/asound/card0/pcm*c/info 2>/dev/null | head -n 1 | grep . && return
+    grep -lE '^id: DMIC( \(\*\))?$' /proc/asound/card0/pcm*c/info 2>/dev/null | head -n 1 | grep . && return
     for card in /proc/asound/card[0-9]*; do
         [ "$(cat "$card/id")" = DMIC ] || continue
         ls -d "$card"/pcm*c 2>/dev/null | head -n 1 | sed 's|$|/info|'
@@ -123,8 +158,118 @@ find_mic() {
     done
 }
 
+# On a SoundWire card (SOF) the headset jack ("Jack Out") and the speakers ("Speaker") are two playback PCMs,
+# and the audio HAL opens device 0, the jack's. Hand the HAL the speakers' PCM (vendor.audio.speaker.alsa,
+# read each time a stream opens). A DSP (dynamic) PCM's id carries a " (*)" suffix, "Speaker (*)" in
+# /proc/asound/pcm (#162: matching "Speaker" alone published nothing). A card whose speakers are on device 0 (HD Audio) keeps the default.
+find_speaker() {
+    grep -lE '^id: Speaker( \(\*\))?$' /proc/asound/card0/pcm*p/info 2>/dev/null | head -n 1 | grep .
+}
+
+publish_speaker() {
+    pcm=$(find_speaker) || return 0
+    device=${pcm%p/info}
+    device=${device##*/pcm}
+    [ "$device" = 0 ] && return 0
+    setprop vendor.audio.speaker.alsa "CARD_0_DEV_$device"
+    log "speakers on CARD_0_DEV_$device"
+}
+
+# Whether card 0's codec has a microphone soldered in: a pin whose default configuration is Fixed (or Both)
+# and is a Mic ("Pin Default 0x90a60130: [Fixed] Mic at Int N/A"). A desktop's microphone pins are jacks
+# ("[Jack] Mic at Ext Rear"), which have capture PCMs even with nothing plugged in. A card 0 without a
+# codec file (not HD Audio) is taken to have one, so nothing changes there.
+has_builtin_mic() {
+    codecs=$(ls /proc/asound/card0/codec#* 2>/dev/null) || return 0
+    [ -n "$codecs" ] || return 0
+    echo "$codecs" | while read -r codec; do cat "$codec"; done |
+        grep -qE 'Pin Default 0x[0-9a-f]+: \[(Fixed|Both)\] Mic'
+}
+
+# A PC without an internal microphone (a desktop) records from a USB one (a webcam, a headset): when
+# Android's USB audio path does not take it, the HAL still has to open its capture PCM, and not card 0's
+# (a jack with nothing plugged in). The first USB card with a capture PCM, read at boot.
+find_usb_mic() {
+    has_builtin_mic && return
+    for card in /proc/asound/card[0-9]*; do
+        [ -f "$card/usbid" ] || continue
+        ls -d "$card"/pcm*c 2>/dev/null | head -n 1 | sed 's|$|/info|' | grep . && return
+    done
+}
+
+# USB audio devices that need a quirk to get their capture PCM, as the kernel's quirk_flags parameter takes
+# them: VID:PID:flag|flag, entries joined by ";" (hex ids, flag names of sound/usb/quirks.c). Add a webcam
+# here and the whole chain below applies to it. 3938:1390 is the Sonix onn. 4K webcam (#141): its
+# descriptors fail the size validation and a mixer control fails, and without both quirks the card ends
+# with a control and no capture PCM. Both are also in the kernel's own table (patch 0019) and in
+# kernel/modules.options; the module parameters skip_validation and ignore_ctl_error are read-only once
+# the module is loaded, and quirk_flags is the one that can still be written.
+USB_AUDIO_QUIRKS="3938:1390:skip_validation|ignore_ctl_error"
+USB_AUDIO_PARAMETERS=/sys/module/snd_usb_audio/parameters
+
+apply_usb_quirks() {
+    [ -w "$USB_AUDIO_PARAMETERS/quirk_flags" ] || return 0
+    echo "$USB_AUDIO_QUIRKS" > "$USB_AUDIO_PARAMETERS/quirk_flags"
+}
+
+# The capture PCM of a card shows up a moment after its driver binds.
+wait_for_capture() {
+    for _ in $(seq 6); do
+        ls -d "$1"/pcm*c >/dev/null 2>&1 && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# First try: bind the interface to its driver again, now with the quirks in place.
+rebind_usb_audio() {
+    driver=$(readlink -f "$1/driver")
+    [ -d "$driver" ] || return 1
+    echo "${1##*/}" > "$driver/unbind"
+    echo "${1##*/}" > "$driver/bind"
+}
+
+# Second try: the USB device is authorized again, which makes the kernel enumerate it from scratch (the
+# webcam's video interface goes away for a moment too).
+authorize_usb_audio() {
+    device=${1%/*}
+    [ -w "$device/authorized" ] || return 1
+    echo 0 > "$device/authorized"
+    sleep 1
+    echo 1 > "$device/authorized"
+}
+
+# Last try: the module is loaded again with the options of the working manual reload, which the loader
+# also reads from /vendor/lib/modules/modules.options. A module in use (a USB headset that plays) stays.
+reload_usb_audio() {
+    /system/bin/modprobe -r -d /vendor/lib/modules snd_usb_audio 2>/dev/null
+    /system/bin/modprobe -d /vendor/lib/modules snd_usb_audio skip_validation=1 ignore_ctl_error=1 \
+        "quirk_flags=$USB_AUDIO_QUIRKS"
+}
+
+# A USB audio card whose probe ended with a control and no capture PCM (the webcam's descriptors failed
+# at the first probe) gets one step more of the list above each time this runs (#141), with the quirks
+# written to the driver first, and a card that has a capture PCM is left alone. A step that ends the
+# card's life (the card number may change) is followed by the next look, 2 s later.
+reprobe_usb_audio() {
+    apply_usb_quirks
+    for card in /proc/asound/card[0-9]*; do
+        [ -f "$card/usbid" ] || continue
+        ls -d "$card"/pcm*c >/dev/null 2>&1 && continue
+        interface=$(readlink -f "/sys/class/sound/card${card#/proc/asound/card}/device")
+        for step in rebind_usb_audio authorize_usb_audio reload_usb_audio; do
+            case "$reprobed" in *" ${card##*/}/$step "*) continue ;; esac
+            reprobed="$reprobed ${card##*/}/$step "
+            log "no capture PCM on ${card##*/} ($(cat "$card/usbid")): $step (skip_validation=$(cat "$USB_AUDIO_PARAMETERS/skip_validation" 2>/dev/null))"
+            "$step" "$interface" && wait_for_capture "$card"
+            break
+        done
+    done
+}
+
 publish_mic() {
     pcm=$(find_mic)
+    [ -n "$pcm" ] || pcm=$(find_usb_mic)
     [ -n "$pcm" ] || return 0
     card=${pcm#/proc/asound/card}
     card=${card%%/*}
@@ -132,14 +277,40 @@ publish_mic() {
     device=${device##*/pcm}
     mic="CARD_${card}_DEV_$device"
     setprop vendor.audio.mic.alsa "$mic"
-    log "built-in microphone on $mic"
+    log "microphone on $mic"
+}
+
+# A USB microphone is not there yet at the first look (a webcam probes seconds after this script starts,
+# or after the steps of reprobe_usb_audio): look again for two minutes, until a microphone is published.
+# Once published, a PC with its own microphone or a DMIC stays as it is.
+follow_usb_mic() {
+    reprobed=
+    for _ in $(seq 60); do
+        [ -n "$(getprop vendor.audio.mic.alsa)" ] && return 0
+        has_builtin_mic && return 0
+        reprobe_usb_audio
+        publish_mic
+        sleep 2
+    done
+}
+
+# Who the codec is, for the logs of a PC whose speakers stay silent (#139): a laptop whose amplifier needs
+# a quirk of the kernel is told apart by its subsystem id.
+log_codec() {
+    for codec in /proc/asound/card0/codec#*; do
+        [ -f "$codec" ] || continue
+        log "$(grep -E '^(Codec|Vendor Id|Subsystem Id):' "$codec" | tr '\n' ' ')"
+    done
 }
 
 widen_vm_buffer
+apply_usb_quirks
+wait_for_dsp_card
 wait_for_cards
+keep_codecs_powered
 probe_again
 card=$(find_analog)
-[ -n "$card" ] || { log "no analog sound card"; exit 0; }
+[ -n "$card" ] || { restore_power_save; log "no analog sound card"; publish_mic; follow_usb_mic; exit 0; }
 if [ "$card" != 0 ]; then
     log "card $card ($(cat /proc/asound/card$card/id)) becomes card 0"
     move_to_card0 "$card"
@@ -147,6 +318,56 @@ if [ "$card" != 0 ]; then
     # The HAL keeps a card it failed to open: start it again (audioserver follows).
     [ "$(getprop init.svc.vendor.audio-hal-aidl)" = running ] && setprop ctl.restart vendor.audio-hal-aidl
 fi
+restore_power_save
 publish_mic
-log "card 0 is $(cat /proc/asound/card0/id): $(/vendor/bin/pc-mixer 0 | tr '\n' ' ')"
+follow_usb_mic &
+publish_speaker
+log_codec
+apply_levels() {
+    log "card 0 is $(cat /proc/asound/card0/id): $(/vendor/bin/pc-mixer 0 2>&1 | tr '\n' ' ')"
+}
+
+# The driver each HD Audio codec is bound to. A codec file shows up as soon as the codec answers, while its
+# own driver (snd_hda_codec_realtek and the like, a module) can bind later and replace the generic one: the
+# controls are made again and every switch starts muted, which left the speakers off after the boot's
+# levels had been set (#161: a Dell Latitude where pc-mixer by hand fixed it).
+codec_drivers() {
+    for codec in /sys/bus/hdaudio/devices/*; do
+        [ -e "$codec" ] && echo "${codec##*/}=$(readlink "$codec/driver")"
+    done
+}
+
+# Sets the levels again whenever a codec's driver changes, for the first minute.
+keep_levels() {
+    bound=$(codec_drivers)
+    for _ in $(seq 60); do
+        sleep 1
+        now=$(codec_drivers)
+        [ "$now" = "$bound" ] && continue
+        bound=$now
+        wait_for_cards
+        apply_levels
+    done
+}
+
+# The output amplifiers of card 0's codecs, node=values, for the log.
+amp_outs() {
+    for codec in /proc/asound/card0/codec#*; do
+        [ -f "$codec" ] && awk '/^Node /{node=$2} /Amp-Out vals/{print node "=" $3 "," $4}' "$codec"
+    done | tr '\n' ' '
+}
+
+# Once the boot is over the levels go up once more: a Dell Latitude 7420 (Realtek ALC289) had every
+# amplifier back at the kernel's silence after the boot, and pc-mixer run by hand then fixed it (#161).
+levels_after_boot() {
+    until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
+    sleep 5
+    log "after boot, amplifiers: $(amp_outs)"
+    apply_levels
+}
+
+apply_levels
+keep_levels
+levels_after_boot
+wait
 exit 0

@@ -1,0 +1,5 @@
+// The Google apps edition's quick viewer of DocumentsUI: Google's Viewer. Enabled by
+// overlay-config-google.xml.
+runtime_resource_overlay {
+    name: "PcGoogleViewerDocumentsUIOverlay",
+}

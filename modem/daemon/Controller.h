@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 
+#include "AccessPoint.h"
 #include "Gps.h"
 #include "MbimLink.h"
 #include "ModemFinder.h"
@@ -16,7 +17,9 @@ namespace pcmodem {
 
 struct DataSettings {
     bool isEnabled = true;
-    std::string apn;  // empty: let the modem and the SIM choose
+    AccessPoint accessPoint;  // Settings' access point; its APN empty: the modem and the SIM choose
+
+    bool operator==(const DataSettings&) const = default;
 };
 
 class Controller {
@@ -40,12 +43,13 @@ private:
     bool ensureRegistered();
     bool ensureAttached();
     bool connectData(const ModemInfo& modem, const DataSettings& settings);
-    bool tryConnect(const std::string& apn, uint32_t ipType);
+    bool tryConnect(const ConnectAttempt& attempt);
     bool readIpConfiguration(const ModemInfo& modem);
     bool isConnectionUp();
     void disconnectData(const ModemInfo& modem);
     void readCaps();
-    std::vector<std::string> findApnsToTry(const DataSettings& settings);
+    std::vector<std::string> findAutomaticApns();
+    std::vector<ConnectAttempt> findConnectAttempts(const DataSettings& settings);
 
     bool runSteps(const ModemInfo& modem, const DataSettings& settings);
     void publish(const std::string& state, const std::string& detail = "");
@@ -63,6 +67,8 @@ private:
     std::string state_;
     std::string operatorName_;
     std::string connectedApn_;
+    std::string imsi_;  // the SIM's subscriber id, for the access point's MCC/MNC
+    bool isRoaming_ = false;  // registered on another carrier's network: the roaming protocol applies
     bool isConnected_ = false;
     bool isConfigured_ = false;  // wwan0 carries the modem's addresses
     bool isWaiting_ = false;     // a SIM or a switch the person has to deal with: not a failure to back off from

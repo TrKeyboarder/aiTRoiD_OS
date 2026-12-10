@@ -13,6 +13,10 @@
 
   <!-- Builds Mesa (and other meson projects) inside the Android build (GloDroid aospext). -->
   <project path="glodroid/aospext" name="android_glodroid_aospext" remote="pc" revision="lineage-24.0" />
+  <!-- Cameras behind an Intel IPU6 (#130): upstream libcamera (simple pipeline, software ISP, Android camera HAL), built
+       by aospext; AOSP's external/libcamera is ChromeOS' older copy, without the software ISP. Our changes are patches
+       in camera/libcamera/patches, applied at build time (our fork of git.libcamera.org, branch lineage-pc, has them as commits). -->
+  <project path="external/libcamera-upstream" name="libcamera" remote="pc" revision="refs/tags/v0.8.0" />
 
   <!-- Desktop UI (Googlebook-like): WM Shell/SystemUI and Launcher3 changes, overlays and flags. -->
   <remove-project name="LineageOS/android_frameworks_base" />
@@ -40,6 +44,7 @@
   <project path="packages/apps/PcTextEditor" name="android_packages_apps_PcTextEditor" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcViewer" name="android_packages_apps_PcViewer" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcFiles" name="android_packages_apps_PcFiles" remote="pc" revision="lineage-24.0" />
+  <project path="packages/apps/CapivaConnect" name="android_packages_apps_CapivaConnect" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcPrint" name="android_packages_apps_PcPrint" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcDisks" name="android_packages_apps_PcDisks" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcAdBlock" name="android_packages_apps_PcAdBlock" remote="pc" revision="lineage-24.0" />
@@ -47,12 +52,19 @@
   <project path="packages/apps/PcNetwork" name="android_packages_apps_PcNetwork" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcClipboard" name="android_packages_apps_PcClipboard" remote="pc" revision="lineage-24.0" />
   <project path="packages/apps/PcLogin" name="android_packages_apps_PcLogin" remote="pc" revision="lineage-24.0" />
+  <!-- Files: network shares. Forks of mwiede/jsch (SFTP, tag jsch-2.28.9) and apache/commons-net (FTP and FTPS,
+       tag rel/commons-net-3.9.0), each with an Android.bp on branch lineage-pc. -->
+  <project path="external/jsch" name="jsch" remote="pc" revision="lineage-pc" />
+  <project path="external/apache-commons-net" name="commons-net" remote="pc" revision="lineage-pc" />
   <!-- Linux containers: the Terminal app and pc-containerd. -->
   <project path="packages/apps/PcTerminal" name="android_packages_apps_PcTerminal" remote="pc" revision="lineage-24.0" />
   <!-- Surface devices (forks of linux-surface/linux-surface and linux-surface/iptsd): the kernel takes
        some of its patches (kernel/build_kernel.sh); iptsd turns the IPTS touch screen's data into touch. -->
   <project path="external/linux-surface" name="linux-surface" remote="pc" revision="master" />
   <project path="external/iptsd" name="iptsd" remote="pc" revision="lineage-pc" />
+  <!-- Samsung Galaxy Book 12 (SM-W720): the OLED panel takes its brightness through DisplayPort AUX writes. Our fork of
+       Teetoow's SamsungGalaxyBook12 (Aurelien Croc); patches/external/SamsungGalaxyBook12 adds its Android.bp. -->
+  <project path="external/SamsungGalaxyBook12" name="SamsungGalaxyBook12" remote="pc" revision="main" />
   <!-- Broadcom Wi-Fi: wl (broadcom-sta), the only driver of the 802.11ac BCM4352 and BCM4360 and of chips b43 has no
        firmware for. Our fork of joanbm/broadcom-wl-linux-mainline (Broadcom's tarball with patches for current
        kernels; the tarball itself is downloaded by kernel/build_wl.sh): adds the PCI ids wl claims and wlan0. -->

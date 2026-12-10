@@ -22,11 +22,19 @@
 # Power HAL (power/).
 /(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.pc u:object_r:hal_power_pc_exec:s0
 
+# OLED panel of the Samsung Galaxy Book 12 (lights/pc-oled.sh, external/SamsungGalaxyBook12).
+/(vendor|system/vendor)/bin/pc-oled\.sh u:object_r:pc_oled_exec:s0
+/(vendor|system/vendor)/bin/pc-oled-brightness u:object_r:pc_oled_exec:s0
+/dev/drm_dp_aux[0-9]+ u:object_r:pc_oled_device:s0
+
 # Surface touch screens with Intel IPTS (touch/, external/iptsd).
 /(vendor|system/vendor)/bin/pc-iptsd\.sh u:object_r:pc_iptsd_exec:s0
 /(vendor|system/vendor)/bin/iptsd u:object_r:iptsd_exec:s0
 /(vendor|system/vendor)/bin/iptsd-check-device u:object_r:iptsd_exec:s0
 /data/vendor/iptsd(/.*)? u:object_r:iptsd_data_file:s0
+
+# The Surface Go 2's Type Cover touchpad (touch/pc-typecover.sh).
+/(vendor|system/vendor)/bin/pc-typecover\.sh u:object_r:pc_typecover_exec:s0
 
 # Health HAL (health/): AOSP's default one, with its domain.
 /(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.pc u:object_r:hal_health_default_exec:s0
@@ -43,3 +51,9 @@
 
 # zram swap (rootdir/fstab.zram), which init turns on with swapon_all.
 /dev/block/zram0 u:object_r:swap_block_device:s0
+
+# Cameras behind an IPU6 (#130): LineageOS' AIDL provider for camera HAL modules runs libcamera's HAL, which opens the
+# media controller and the sensor and CSI-2 subdevices besides the video nodes.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.camera\.provider-service\.lineage u:object_r:hal_camera_default_exec:s0
+/dev/media[0-9]+ u:object_r:video_device:s0
+/dev/v4l-subdev[0-9]+ u:object_r:video_device:s0

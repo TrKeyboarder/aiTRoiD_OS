@@ -5,7 +5,7 @@ from pathlib import Path
 
 from datetime import datetime
 
-from build_iso import (loopback_cfg, BIOS_GRUB_PREFIX, BOOT_ENTRIES, INSTALL_GRUB_MODULES, INSTALL_GRUB_PREFIX, ISO_GRUB_MODULES,
+from build_iso import (BASE_GRUB_MODULES, GRUB_FONT_SIZES, build_font_memdisk, grub_font_name, grub_mkfont_args, loopback_cfg, BIOS_GRUB_PREFIX, BOOT_ENTRIES, INSTALL_GRUB_MODULES, INSTALL_GRUB_PREFIX, ISO_GRUB_MODULES,
                        LIVE_ID, bios_early_cfg, bios_eltorito_args, esp_image_commands, grub_bios_mkimage_args,
                        grub_cfg, grub_mkimage_args, is_android_sparse, iso_grub_early_cfg, iso_grub_mkimage_args,
                        iso_uuid, kernel_cmdline, live_id_file, make_stamp, xorriso_args)
@@ -80,6 +80,44 @@ class InstallGrubTest(unittest.TestCase):
         self.assertEqual(args[args.index("--sbat") + 1], "sbat.csv")
 
 
+class GrubFontsTest(unittest.TestCase):
+    # Secure Boot refuses a font read from the disk, so the installed GRUB carries its fonts in a memdisk (#203).
+    def test_the_installed_grub_embeds_the_fonts_and_the_iso_one_does_not(self):
+        args = grub_mkimage_args(Path("grubx64.efi"), Path("sbat.csv"), Path("fonts.tar"))
+        self.assertEqual(args[args.index("-m") + 1], "fonts.tar")
+        for module in ("memdisk", "tar", "gfxterm", "font", "loadenv", "gfxmenu", "png"):
+            self.assertIn(module, args)
+        self.assertNotIn("-m", grub_mkimage_args(Path("grubx64.efi"), Path("sbat.csv")))
+        self.assertNotIn("memdisk", ISO_GRUB_MODULES)
+
+    def test_the_names_are_the_ones_pc_installd_looks_for(self):
+        # installd/src/bootfiles.c: build_font_path() and GRUB_FONT_SIZES
+        self.assertEqual(GRUB_FONT_SIZES, (16, 24, 32, 40))
+        self.assertEqual(grub_font_name(32), "fonts/pc-32.pf2")
+
+    def test_the_font_is_cut_to_the_latin_ranges(self):
+        args = grub_mkfont_args(Path("o.pf2"), 24, Path("f.ttf"))
+        self.assertEqual(args[args.index("-s") + 1], "24")
+        self.assertIn("0x20-0x7e,0xa0-0x24f", args)
+
+    def test_the_memdisk_holds_one_font_per_size(self):
+        import shutil
+        import tarfile
+        if not shutil.which("grub2-mkfont"):
+            self.skipTest("grub2-mkfont is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_font_memdisk(Path(tmp))
+            with tarfile.open(out) as tar:
+                names = tar.getnames()
+                for size in GRUB_FONT_SIZES:
+                    self.assertIn(grub_font_name(size), names)
+                    self.assertIn(f"theme/pc-{size}.txt", names)
+                # the files pc-installd looks for to know the GRUB has the theme
+                self.assertIn("theme/icons/lineage.png", names)
+                for member in tar.getmembers():
+                    self.assertGreater(member.size, 50)
+
+
 class SecureBootGrubTest(unittest.TestCase):
     # Under Secure Boot GRUB refuses to load modules from disk: everything a menu uses is built in.
     def test_every_command_of_the_menus_is_built_in(self):
@@ -87,7 +125,7 @@ class SecureBootGrubTest(unittest.TestCase):
                        "efifwsetup", "part_gpt", "fat", "iso9660"):
             self.assertIn(module, INSTALL_GRUB_MODULES)
         self.assertIn("cat", ISO_GRUB_MODULES)
-        self.assertTrue(set(INSTALL_GRUB_MODULES) <= set(ISO_GRUB_MODULES))
+        self.assertTrue(set(BASE_GRUB_MODULES) <= set(ISO_GRUB_MODULES))
 
     def test_iso_grub_finds_this_iso_by_its_uuid(self):
         stamp = make_stamp(datetime(2026, 11, 24, 17, 8, 33))
@@ -191,3 +229,33 @@ class AdbDebugEntryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GrubThemeTest(unittest.TestCase):
+    def test_every_size_has_a_theme_that_names_its_own_font(self):
+        from grub_theme import font_name, theme_text
+        for size in GRUB_FONT_SIZES:
+            text = theme_text(size)
+            self.assertIn(f'item_font = "{font_name(size)}"', text)
+            self.assertIn('desktop-image: "background.png"', text)
+            self.assertIn("boot_menu", text)
+        # icons and item height grow with the font; the capybara scales with the screen (background)
+        self.assertIn("item_height = 80", theme_text(40))
+        self.assertIn("icon_width = 24", theme_text(16))
+        self.assertIn('desktop-image-scale-method: "fitheight"', theme_text(40))
+
+    def test_the_font_name_is_the_one_grub_mkfont_writes(self):
+        import shutil
+        import subprocess
+        from build_iso import GRUB_FONT_SOURCE, TOP
+        from grub_theme import font_name
+        if not shutil.which("grub2-mkfont") or not (TOP / GRUB_FONT_SOURCE).exists():
+            self.skipTest("grub2-mkfont or the font is missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            pf2 = Path(tmp) / "f.pf2"
+            subprocess.run(grub_mkfont_args(pf2, 24, TOP / GRUB_FONT_SOURCE), check=True, capture_output=True)
+            self.assertIn(font_name(24).encode(), pf2.read_bytes())
+
+    def test_the_capybara_is_the_one_of_the_boot_screen(self):
+        from build_iso import GRUB_THEME_LOGO, TOP
+        self.assertTrue((TOP / GRUB_THEME_LOGO).exists())

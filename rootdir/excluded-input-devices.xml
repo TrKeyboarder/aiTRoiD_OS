@@ -2,9 +2,42 @@
 <!-- Input devices InputReader never opens. The ithc driver of Surface laptops (Pro 9 and other ITHC
      models) makes input devices of its own for the touch screen and the pen, which iptsd already turns
      into virtual devices from hidraw: these are duplicates, and while InputReader holds them open their
-     wakeup sources abort every suspend (#129). -->
+     wakeup sources abort every suspend (#129).
+     The ipts driver (Surface Pro 4 to 7, Surface Book 1 to 3, Surface Laptop 1 to 3) does the same with
+     "IPTS VID:PID" (#190). Names are matched whole, so every VID:PID iptsd has a preset for is listed, with
+     the suffixes the HID layer adds. -->
 <devices>
     <device name="Intel Touch Host Controller" />
     <device name="Intel Touch Host Controller Touchscreen" />
     <device name="Intel Touch Host Controller Stylus" />
+    <device name="IPTS 1B96:005E" />
+    <device name="IPTS 1B96:005E Touchscreen" />
+    <device name="IPTS 1B96:005E Stylus" />
+    <device name="IPTS 1B96:0979" />
+    <device name="IPTS 1B96:0979 Touchscreen" />
+    <device name="IPTS 1B96:0979 Stylus" />
+    <device name="IPTS 1B96:006A" />
+    <device name="IPTS 1B96:006A Touchscreen" />
+    <device name="IPTS 1B96:006A Stylus" />
+    <device name="IPTS 1B96:0021" />
+    <device name="IPTS 1B96:0021 Touchscreen" />
+    <device name="IPTS 1B96:0021 Stylus" />
+    <device name="IPTS 1B96:0023" />
+    <device name="IPTS 1B96:0023 Touchscreen" />
+    <device name="IPTS 1B96:0023 Stylus" />
+    <device name="IPTS 1B96:001F" />
+    <device name="IPTS 1B96:001F Touchscreen" />
+    <device name="IPTS 1B96:001F Stylus" />
+    <device name="IPTS 045E:0021" />
+    <device name="IPTS 045E:0021 Touchscreen" />
+    <device name="IPTS 045E:0021 Stylus" />
+    <device name="IPTS 045E:0020" />
+    <device name="IPTS 045E:0020 Touchscreen" />
+    <device name="IPTS 045E:0020 Stylus" />
+    <device name="IPTS 045E:001F" />
+    <device name="IPTS 045E:001F Touchscreen" />
+    <device name="IPTS 045E:001F Stylus" />
+    <device name="IPTS 045E:099F" />
+    <device name="IPTS 045E:099F Touchscreen" />
+    <device name="IPTS 045E:099F Stylus" />
 </devices>

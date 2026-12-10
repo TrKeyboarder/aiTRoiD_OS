@@ -4,7 +4,7 @@
 service vendor.media.c2-pc /vendor/bin/hw/android.hardware.media.c2-service.pc
     class hal
     user mediacodec
-    group camera mediadrm drmrpc graphics
+    group camera mediadrm drmrpc graphics package_info
     ioprio rt 4
     task_profiles ProcessCapacityHigh
     restart_period 10
@@ -18,4 +18,8 @@ on property:init.svc.vendor.graphics.allocator=restarting
 # service starts before the persistent properties load from /data: start it again once they are there,
 # and whenever the switch changes.
 on property:persist.vendor.pc.hwvideo=*
+    restart vendor.media.c2-pc
+
+# The same for the switch that lets the decoders use Intel's xe driver (#160).
+on property:persist.vendor.pc.hwvideo.xe=*
     restart vendor.media.c2-pc

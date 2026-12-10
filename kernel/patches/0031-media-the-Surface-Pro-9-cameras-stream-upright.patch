@@ -1,0 +1,87 @@
+From: Mateus Seiboth
+Subject: [PATCH] media: the Surface Pro 9 cameras stream upright
+
+Both cameras of the Surface Pro 9 are mounted upside down, and neither the
+SSDB nor the _PLD says so. ipu-bridge already reports 180 degrees for the
+front OV5693 (patch 0020); the rear OV13858 still reported 0, so a camera
+stack had no way to know that its picture comes in upside down.
+
+Report 180 degrees for the OV13858 as well. It has no flip controls, so the
+camera HAL turns its picture with the sensor orientation instead.
+
+The OV5693 can flip in the sensor. With both flips on the picture is upright
+and the Bayer order stays BGGR (the driver moves the crop by one pixel). Start
+both flips on when the sensor is mounted at 180 degrees, so that a plain
+capture (yavta, v4l2-ctl) is upright. libcamera reads the rotation control
+and sets both flips itself, so it ends up in the same place.
+
+Tested by XCraftTM with yavta on 20261209-1303: horizontal_flip=1 and
+vertical_flip=1 give an upright SBGGR10 picture on the OV5693.
+Reported in issue #130 of android_device_pc_x86_64.
+
+diff --git a/drivers/media/i2c/ov5693.c b/drivers/media/i2c/ov5693.c
+index b065722..3c64449 100644
+--- a/drivers/media/i2c/ov5693.c
++++ b/drivers/media/i2c/ov5693.c
+@@ -1103,6 +1103,7 @@ static int ov5693_init_controls(struct ov5693_device *ov5693)
+ 	int vblank_max, vblank_def;
+ 	int exposure_max;
+ 	int hblank;
++	bool flip;
+ 	int ret;
+ 
+ 	ret = v4l2_ctrl_handler_init(&ctrls->handler, 12);
+@@ -1145,11 +1146,22 @@ static int ov5693_init_controls(struct ov5693_device *ov5693)
+ 						OV5693_DIGITAL_GAIN_DEF);
+ 
+ 	/* Flip */
++	ret = v4l2_fwnode_device_parse(ov5693->dev, &props);
++	if (ret)
++		goto err_free_handler;
++
++	/*
++	 * A sensor mounted upside down starts with both flips on, so that a
++	 * plain capture is upright. Whoever reads the rotation control and sets
++	 * the flips itself (libcamera) still sees 180 degrees and sets them.
++	 */
++	flip = props.rotation == 180;
++
+ 	ctrls->hflip = v4l2_ctrl_new_std(&ctrls->handler, ops,
+-					 V4L2_CID_HFLIP, 0, 1, 1, 0);
++					 V4L2_CID_HFLIP, 0, 1, 1, flip);
+ 
+ 	ctrls->vflip = v4l2_ctrl_new_std(&ctrls->handler, ops,
+-					 V4L2_CID_VFLIP, 0, 1, 1, 0);
++					 V4L2_CID_VFLIP, 0, 1, 1, flip);
+ 
+ 	hblank = OV5693_FIXED_PPL - ov5693->mode.format.width;
+ 	ctrls->hblank = v4l2_ctrl_new_std(&ctrls->handler, ops,
+@@ -1179,10 +1191,6 @@ static int ov5693_init_controls(struct ov5693_device *ov5693)
+ 	}
+ 
+ 	/* set properties from fwnode (e.g. rotation, orientation) */
+-	ret = v4l2_fwnode_device_parse(ov5693->dev, &props);
+-	if (ret)
+-		goto err_free_handler;
+-
+ 	ret = v4l2_ctrl_new_fwnode_properties(&ctrls->handler, ops,
+ 					      &props);
+ 	if (ret)
+diff --git a/drivers/media/pci/intel/ipu-bridge.c b/drivers/media/pci/intel/ipu-bridge.c
+index 0851233..b8df785 100644
+--- a/drivers/media/pci/intel/ipu-bridge.c
++++ b/drivers/media/pci/intel/ipu-bridge.c
+@@ -120,6 +120,13 @@ static const struct dmi_system_id upside_down_sensor_dmi_ids[] = {
+ 		},
+ 		.driver_data = "OVTI5693",
+ 	},
++	{
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Microsoft Corporation"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "Surface Pro 9"),
++		},
++		.driver_data = "OVTID858",
++	},
+ 	{
+ 		.matches = {
+ 			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "Dell Inc."),

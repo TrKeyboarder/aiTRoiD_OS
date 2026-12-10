@@ -1,0 +1,11 @@
+// Sets the system's default apps (etc/preferred-apps of every partition) for the people set up before an
+// update brought them, where Android would otherwise ask which app to use. Android itself applies those files
+// only when a person is set up.
+android_app {
+    name: "PcPreferredApps",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+}

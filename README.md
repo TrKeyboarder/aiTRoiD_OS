@@ -27,21 +27,28 @@ Aşağıdaki teknik belgeler [LineageOS for PCs](https://github.com/mateusseibot
 Device tree for `lineage_pc_x86_64`: LineageOS (Android 17) on ordinary PCs, installed into a folder on
 an existing partition and booted through GRUB, in the spirit of Android-x86 and BlissOS.
 
+## Download
+
+- ISOs: [SourceForge](https://sourceforge.net/projects/capivaos/files/android-17/) or the faster
+  [Google Drive mirror](https://drive.google.com/drive/folders/1AagGNpQH3B95SoMwQtx95HVGm5BQeh1N?usp=drive_link).
+- Installed systems update themselves from the **System updates** app.
+
 ## Status
 
 | Part | State |
 |---|---|
 | Product, board, lunch | builds (`system.img`, live ISO) |
 | Kernel | upstream 7.2 with Fedora's config + Android requirements, built with AOSP clang |
-| Graphics | Mesa (radeonsi, iris, crocus, r600, nouveau, virgl, svga, softpipe; RADV, ANV, venus), minigbm on Mesa's GBM, drm_hwcomposer; virgl checked in QEMU/KVM (`virtio-vga-gl`); VMware and VirtualBox need their SVGA with 3D acceleration on (VirtualBox: VMSVGA) |
+| Graphics | Mesa (radeonsi, iris, crocus, r600, nouveau, virgl, svga, softpipe, zink; RADV, ANV, NVK, venus), minigbm on Mesa's GBM, drm_hwcomposer; virgl checked in QEMU/KVM (`virtio-vga-gl`); VMware and VirtualBox need their SVGA with 3D acceleration on (VirtualBox: VMSVGA) |
 | Boot | `pc-init` initrd (folder install, live ISO); the live ISO boots to the desktop in QEMU/KVM; UEFI Secure Boot through shim + MOK checked in QEMU (shim, GRUB, signed kernel) |
 | HALs | AOSP software HALs, AIDL audio over ALSA, Wi-Fi (nl80211), Bluetooth with the profiles of a PC, USB cameras, IIO sensors (accelerometer, gyroscope, magnetometer, rotation vector, light), our Power HAL. They start in QEMU; real hardware is tested one PC at a time, see [Tested devices](#tested-devices) |
 | Installer | `PcInstaller` app + `pc-installd` root service ([packages/apps/PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller)), UEFI and BIOS, install, update (also from a USB drive on an installed system) and removal; GRUB's BIOS boot sector checked in QEMU, Android not yet booted |
 | Desktop UI | [vendor/pc/ui](https://github.com/mateusseiboth/android_vendor_pc_ui) + `pc` branches of frameworks/base and Launcher3; runs in QEMU/KVM (screenshots below) |
 | Linux terminal | **Terminal** runs Linux containers (Debian, Ubuntu, Fedora, Arch...) through the root service `pc-containerd`, with an Android shell; Linux apps open as windows through PcWayland |
-| ARM apps | libndk_translation (Berberis) from a local-only vendor folder, arm64 only |
+| ARM apps | arm64 through libndk_translation (Berberis), 32-bit ARM through Intel Houdini 14, both from a local-only vendor folder |
 | Google services | microG by default; a Google apps edition for builders who bring the files themselves |
 | Browser | Chromium "Android Desktop" (Google's snapshot builds, fetched by the builder, signed with our key); Jelly when the fetch or the key is missing |
+| Screen reader and voice | microG edition: BackTalk (`fyi.quin.backtalk`) and eSpeak NG (`com.reecedunn.espeak`), fetched by the builder; Google apps edition: TalkBack and Google's voice |
 | Remote desktop | CapivaRDP ([rdp-client-android](https://github.com/mateusseiboth/rdp-client-android), `br.com.capivapp.rdpclient`), the owner's signed APK from the local `vendor/capivapp` (never pushed), in both editions; builds without it lack the app |
 | Surface | linux-surface kernel patches, touch screen and pen (iptsd), sensors, Type Cover keyboard, Pro 7 microphones |
 | Updates | **System updates** applies one-file updates and patches to an installed system ([docs/UPDATES.md](docs/UPDATES.md)) |
@@ -70,7 +77,21 @@ lets old controllers without Low Energy (Bluetooth 2.1/3.0, such as the Atheros 
 Classic only, instead of crashing the Bluetooth process in a loop, Mesa svga's RGBA and RGBX window
 buffers for VMware, a fix to the default Bluetooth HAL, which spun on short rfkill reads at full CPU
 and flooded logcat (Realtek RTL8852BU), the audio HAL opening the built-in microphone's PCM on SOF cards
-(Surface Pro 7), and inputflinger counting a Surface Type Cover as an alphabetic keyboard.
+(Surface Pro 7), inputflinger counting a Surface Type Cover as an alphabetic keyboard, and linkerconfig
+letting the system namespace load from `/system/${LIB}/arm`, where Houdini keeps its helper for 32-bit ARM
+apps (see [ARM apps](#arm-apps)).
+The Bluetooth stack also serves every HID service of a Low Energy keyboard or touchpad (before, only the first
+was read, so the Brydge 12.3 Pro+ touchpad was ignored and its keyboard stopped after the first touch): the
+report maps are joined into one descriptor with unique Report IDs, as found in
+[#166](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/166) (the reporter's analysis and the
+brydge-fix project by TrafalgarDWolfwood, which has no license, so only its findings were used, no code). It ships
+in the Bluetooth module, so it needs a full update, not a test patch.
+
+Forks for the Files network shares: [jsch](https://github.com/mwiede/jsch) (SFTP, tag `jsch-2.28.9`) and
+[commons-net](https://github.com/apache/commons-net) (FTP and FTPS, tag `rel/commons-net-3.9.0`), each with an
+`Android.bp` on branch `lineage-pc` (`external/jsch`, `external/apache-commons-net`). The kernel builds CIFS and NFS in
+(`kernel/config.d/netshares.config`) so the share mounts never wait for a module, and `BoardConfig.mk` adds the
+SELinux files of `pc-sharesd` (`packages/apps/PcFiles/daemon/sepolicy/private`).
 
 Forks: [minigbm](https://github.com/mateusseiboth/android_external_minigbm) keeps GloDroid's sources
 (from android-generic) with Android 17's build files plus AIDL/stable-C `gbm_mesa` variants;
@@ -87,12 +108,13 @@ two that live outside the Android tree).
 | Project | What it is |
 | --- | --- |
 | [PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller) | Installs the system from the live USB stick, and once installed it is **System updates**: updates and patches, from a file or online. |
-| [PcFiles](https://github.com/mateusseiboth/android_packages_apps_PcFiles) | **Files**, the file manager (it replaces the stock Files app; partitions mounted by Disks show there too). |
+| [PcFiles](https://github.com/mateusseiboth/android_packages_apps_PcFiles) | **Files**, the file manager (it replaces the stock Files app; partitions mounted by Disks show there too). Network shares (Windows/SMB, NFS, SFTP, FTP, WebDAV) are mounted as folders under `~/mnt` for every app and the Terminal, by its root service `pc-sharesd` (SMB and NFS in the kernel, the rest served by Files over FUSE). |
 | [PcTerminal](https://github.com/mateusseiboth/android_packages_apps_PcTerminal) | **Terminal** and Linux containers (Debian, Ubuntu, Fedora, Arch...), with its root service pc-containerd; also an Android shell (`adb shell`-like, root with Rooted debugging on), Android's external drives under `/media` in the containers, and a USB devices and drives page that shares a whole USB device with a container or gives it a USB drive as a whole disk. |
 | [PcWayland](https://github.com/mateusseiboth/android_packages_apps_PcWayland) | Runs Linux apps as windows of their own (Wayland and X11 with GPU acceleration, sound). |
 | [PcPrint](https://github.com/mateusseiboth/android_packages_apps_PcPrint) | **Printers and scanners**: prints to network and USB printers without drivers, scans with eSCL scanners. |
 | [PcDisks](https://github.com/mateusseiboth/android_packages_apps_PcDisks) | **Disks**: partitions, mounting, formatting, labels and disk health. |
 | [PcNetwork](https://github.com/mateusseiboth/android_packages_apps_PcNetwork) | **Network manager**: per app, block Wi-Fi, mobile data, Ethernet, VPN, everything or the background, limit download and upload, and watch which domains each app connects to (blocking one for an app or for all). Reached from Settings > Network & internet and each app's info page. |
+| [CapivaConnect](https://github.com/mateusseiboth/android_packages_apps_CapivaConnect) | **CapivaConnect**, the link with your phone (the CapivaConnect phone app, KDE Connect protocol): the phone panel in the status bar with battery, signal, what plays, recent photos, notifications with reply and calls, plus files, links and clipboard both ways. Off until switched on in Settings > Connected devices, where a QR code leads to the phone app. |
 | [PcRemote](https://github.com/mateusseiboth/android_packages_apps_PcRemote) | **Remote desktop**: lets another computer connect to this one by RDP, switched on in Settings. |
 | [PcAdBlock](https://github.com/mateusseiboth/android_packages_apps_PcAdBlock) | **Ad blocking** for every app, from block lists you add by URL (Settings > Network & internet). |
 | [PcRoot](https://github.com/mateusseiboth/android_packages_apps_PcRoot) | **Root access**, off by default: `su`, the root service and a root manager (Settings > System > Root access). |
@@ -117,10 +139,10 @@ two that live outside the Android tree).
 | Project | What it is |
 | --- | --- |
 | [frameworks/base](https://github.com/mateusseiboth/android_frameworks_base) | The desktop: status bar with media chip (title, previous, play, next, close), clipboard button, notification cards, windows, task bar, Single bar, lid and power button behavior (SystemUI, WM Shell and the window manager). |
-| [Launcher3](https://github.com/mateusseiboth/android_packages_apps_Launcher3) | The desktop (icons, files and apps dropped on it, Linux apps), app list and task bar. |
+| [Launcher3](https://github.com/mateusseiboth/android_packages_apps_Launcher3) | The desktop (icons, files and apps dropped on it, Linux apps), app list and task bar, icon packs and per-app icon and name editing. |
 | [vendor/pc/ui](https://github.com/mateusseiboth/android_vendor_pc_ui) | The desktop's overlays and feature flags. |
 | [Settings](https://github.com/mateusseiboth/android_packages_apps_Settings) | Settings for a computer: monitors, battery only when there is one, remote desktop, Power (profile, turbo, idle states, power limits, fan curve, power button), Single bar, Root access, ad blocking and the network manager's pages, and Adaptive brightness only on a PC with a light sensor. |
-| [SetupWizard](https://github.com/mateusseiboth/android_packages_apps_SetupWizard) | The first-boot setup. |
+| [SetupWizard](https://github.com/mateusseiboth/android_packages_apps_SetupWizard) | The first-boot setup (PC setup pages, see "First-run setup"); not shown on the live ISO. |
 | [frameworks/native](https://github.com/mateusseiboth/android_frameworks_native) | SurfaceFlinger with two screens: the built-in one paces the frames. |
 | [Connectivity](https://github.com/mateusseiboth/android_packages_modules_Connectivity) | Local network access for the Linux containers. |
 | [drm_hwcomposer](https://github.com/mateusseiboth/android_external_drm_hwcomposer) | Screen output on any GPU (opens every DRM card, smooth on two monitors, modesets only when needed). |
@@ -140,8 +162,10 @@ device/pc/pc_x86_64/secureboot/fetch_shim.sh          # -> out/secureboot/shim
 # once: host tools for Mesa's Intel drivers (needs llvm22-devel clang22-devel libclc22-devel
 # libclc22-spirv spirv-llvm-translator22-devel on Fedora 45)
 meson setup ... external/mesa3d  # see "Mesa host tools" below
+# once: Rust for NVK (see "Mesa host tools")
+rustup target add x86_64-linux-android i686-linux-android && cargo install bindgen-cli cbindgen
 device/pc/pc_x86_64/kernel/stage_firmware.sh          # /lib/firmware -> vendor/pc/firmware
-device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl too)
+device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl, the FaceTime HD driver and the Surface IR camera driver too)
 source build/envsetup.sh && lunch lineage_pc_x86_64-cp2a-userdebug && m systemimage
 python3 device/pc/pc_x86_64/iso/build_iso.py out/lineage-pc.iso   # signs GRUB and the kernel with your key
 ```
@@ -183,7 +207,17 @@ ISO still takes the official updates, which put the official kernel back.
 
 Mesa 26's Intel drivers precompile OpenCL shaders with `mesa_clc` and `vtn_bindgen2`. Build them on the
 host from `external/mesa3d` (LLVM 22, `-Dmesa-clc=enabled -Dinstall-mesa-clc=true`, every driver off)
-and copy both binaries to `prebuilts/mesa-build-deps/`, which aospext puts on the PATH.
+and copy both binaries to `prebuilts/mesa-build-deps/`, which aospext puts on the PATH. NVK uses them too.
+
+NVK (NVIDIA's Vulkan driver, `nouveau` in `BOARD_MESA3D_VULKAN_DRIVERS`) has its compiler (NAK) and image layout
+library (NIL) in Rust. aospext runs `rustc --target x86_64-linux-android` (and `i686-linux-android` for the 32-bit
+build) from `~/.cargo/bin` (`RUST_BIN_DIR` changes it), so the build host needs rustup's Rust 1.82 or newer with
+both targets, `bindgen` 0.71.1 or newer (it finds the prebuilt clang's libclang through its `llvm-config`) and
+`cbindgen` 0.25 or newer, both in `~/.cargo/bin`. Meson downloads the crates NAK uses (`syn`, `proc-macro2`,
+`quote`, `unicode-ident`, `paste`, `rustc-hash`) from crates.io on the first configure; for a build without network,
+run `meson subprojects download syn-2-rs proc-macro2-1-rs quote-1-rs unicode-ident-1-rs paste-1-rs rustc-hash-2-rs`
+in `external/mesa3d` once (git ignores them). The Rust standard library inside NVK unwinds with `libunwind`, which
+aospext links in statically.
 
 ## Secure Boot
 
@@ -203,6 +237,20 @@ every build signed with the same key. The ISO carries the same steps in pt-BR an
 "Secure Boot: help (ajuda)". The installer puts shim, MokManager, the signed GRUB and the `.der` in
 `EFI/LineageOS` and points the UEFI boot entry at shim; when the key is not enrolled it offers to queue the
 enrollment (as `mokutil --import` does), so the next start only asks to confirm it with a password.
+
+The signed GRUB has every command the menu uses built in (`INSTALL_GRUB_MODULES` in `iso/build_iso.py`), `loadenv`
+included: "Remember the last choice" in the startup menu calls `load_env`/`save_env` on a 1024-byte `grubenv` next
+to `grub.cfg`. Without that module GRUB printed an error at every start (Secure Boot loads no module from disk).
+Updates never replaced the GRUB on the ESP, so installs from before it kept one without `loadenv`: an update made
+with `make_update.py --bootloader` carries shim, MokManager and the freshly signed GRUB, and pc-installd refreshes the
+ESP from it (docs/UPDATES.md, "The loaders on the ESP"). Installers up to 20261208-0310 refuse such a package.
+The signed GRUB also carries the menu's fonts (`fonts/pc-16|24|32|40.pf2`, from Roboto, `external/roboto-fonts`, a proportional face that renders cleaner in 1-bit pf2 than the thin mono one) and a
+gfxmenu theme with the capybara (`theme/`, `iso/grub_theme.py`) in a memdisk built into the image, since Secure Boot
+refuses fonts read from the disk; pc-installd picks the size from the panel. gfxmenu lists entries in one column
+(no horizontal layout without patching GRUB), so the theme is a vertical list with icons and the mascot beside it.
+`iso/test_grub_menu.py` boots that GRUB (unsigned, Secure Boot off) in QEMU+OVMF to look at the menu.
+pc-installd keeps `grubenv` only where GRUB can write it in place (ext4 and the ESP's vfat); on f2fs, btrfs, ntfs,
+exfat and the like the menu has no `save_env` and the startup menu page says remembering is unavailable.
 
 ### Secure Boot keys for your build
 
@@ -259,7 +307,7 @@ keeps the previous system behind the GRUB entry "previous system". The format is
     initrd.img        pc-init
     system.img        or system/ (the image's files extracted)
     system.old.img    previous system after an update (or system.old/)
-    data.img          or userdata/ (created on first boot)
+    data.img          or userdata/ (created on first boot); encrypted only if asked at install (see Data encryption)
     install-<id>.id   written by the installer; GRUB and pc-init find the folder by it
     addons/           add-on images laid over the system (see Google services)
     patches/          patch images for one build, written by System updates
@@ -291,6 +339,101 @@ holds the ISO: Ventoy's exFAT, or the stick Rufus made in ISO mode (FAT32 holds 
 boots mount it again without asking. `pc-init` writes a small empty ext4 from the initrd (`build_iso.py`
 keeps only its non-zero blocks), grows the file and then the file system online. A stick written as a disk
 image (iso9660, DD mode) has no writable partition: that boot keeps the data in RAM and says so.
+
+## Dual boot with Windows: the hardware clock
+
+Windows keeps the PC's hardware clock (the RTC) in local time; Android, like Linux, keeps it in UTC. On a PC that
+also starts Windows the clock is then off by the time zone after switching systems (#252). **Settings > System >
+Date & time > Hardware clock in local time** (off by default) makes Android keep the RTC in local time too, like
+`timedatectl set-local-rtc 1` on Linux. It is the property `persist.sys.pc.rtc_local` (`1`/`0`); until the switch
+is touched, `androidboot.pc.rtc_local=1` on the kernel command line (the startup menu's kernel options) turns it
+on, so it can be set before the first start. The first-run setup's "Time zone and clock" page has the same switch.
+
+Both directions live in system_server (`SystemClockTime`, `services/core/jni/com_android_server_SystemClockTime.cpp`
+in frameworks/base pc), which already owns `/dev/rtc0`, the right to set the clock and the time zone:
+
+- Boot, in this order: the kernel (`CONFIG_RTC_HCTOSYS`) sets the clock from the RTC as UTC; init.rc's `sysclktz 0`
+  keeps the kernel's time zone at UTC (no kernel "warp"); `post-fs-data` loads the persistent properties (the
+  setting and `persist.sys.timezone`) and apexd mounts the time zone data; then system_server starts, and
+  AlarmManagerService's start (`SystemClockTime.initializeIfRequired`) reads the RTC again as local time in that
+  zone (DST decided by the zone for that date) and moves the clock by the offset. Only while the clock still
+  matches the RTC read as UTC, so a system_server restart or a clock already set from the network is left alone.
+  Daemons that start before system_server see the uncorrected time for those seconds.
+- Writing: every time Android sets the clock (network time, the person) the RTC gets local time, and at every
+  shutdown and restart from the power menu (`ShutdownThread`) the RTC is written once more in the current mode.
+  That carries a change of the switch, of the time zone and of DST to the next start, in Android or in Windows.
+  The kernel's own 11-minute RTC update (`CONFIG_RTC_SYSTOHC`) only runs for NTP through `adjtimex`, which
+  Android does not use.
+
+Limits: after a power cut, a forced power-off or `adb reboot` right after changing the switch or the time zone,
+the next start reads the RTC in the old mode; and a DST change while the PC was off moves the clock by an hour.
+Network time corrects both as soon as the PC is online (Windows has the same DST limit).
+
+## Data encryption
+
+Data encryption is **off by default**. A person who wants it turns on **Encrypt data** in the installer when
+installing, and the new data is encrypted with Android's file-based encryption (FBE): each person's files, and their
+names, are encrypted with a key that only exists in the clear while that person is signed in with their PIN, pattern
+or password, as on a phone. Settings > Security shows "Encrypted".
+
+- **The opt-in.** The installer's switch (off unless touched, only for new data) makes `pc-installd` write an empty
+  file, `pc-encrypt`, in the install folder's `metadata/`, which pc-init mounts as `/metadata`.
+  `rootdir/pc-crypto.sh` (init.pc.rc, `on fs`) reads it. An install without the file stays unencrypted, as before.
+  The switch is offered for the data image (`data.img`) and for a `userdata/` folder on an ext4 partition: for the
+  folder the installer first turns on the partition's ext4 `encrypt` feature (`tune2fs -O encrypt`, partition
+  unmounted). On any other file system it removes the marker. A new install, or one whose data was removed, is the only
+  way to get encryption: an update or an install that keeps its data never changes it.
+- **What decides, by what `/data` holds and the marker:**
+
+  | `/data` | no marker | marker `/metadata/pc-encrypt` |
+  |---|---|---|
+  | new (no `/data/misc` yet) | not encrypted | encrypted, if the file system can hold it |
+  | already encrypted (`/data/unencrypted`) | stays encrypted | stays encrypted |
+  | used without encryption | stays as it is | stays as it is |
+
+- **Which data can be encrypted**: `data.img` made by the installer (ext4 with the `encrypt` feature,
+  `-O verity,encrypt`; the feature alone encrypts nothing) and the persistent live USB's `userdata.img` (also made
+  with the feature, but it has no marker, so it stays unencrypted). A `userdata/` folder is encrypted only when the
+  file system it sits on has the ext4 `encrypt` feature (or f2fs's), which the installer gives an ext4 partition when
+  asked; tmpfs (the live ISO without persistence), NTFS,
+  exFAT and btrfs cannot hold encrypted files and stay as they are.
+- **Existing data cannot be converted.** FBE cannot be turned on over files that exist: vold sets an encryption
+  policy on `/data/data`, `/data/misc` and the other directories, and the kernel refuses a policy on a directory that
+  is not empty, which would reboot the PC at every start. So the choice exists only when the data is new (a new
+  install, or one whose data was removed); adding the marker to an install with data changes nothing. To encrypt an
+  existing install, back up and install again without keeping the data. The marker's answer becomes
+  `ro.crypto.state` and `ro.crypto.type`. An in-place "Encrypt" button needs a data reset by pc-init and a screen in
+  System updates, which are not done.
+- **How**: `rootdir/fstab.pc` has a `/data` line with `fileencryption=aes-256-xts:aes-256-cts:v2` that vold reads
+  (nothing mounts from it; pc-init mounts `/data`). The kernel already has `FS_ENCRYPTION`, inline crypto and the
+  AES-NI/XTS code. There is no metadata encryption (it needs `dm-default-key`, which only Android's common kernels
+  have): file contents and names are encrypted, sizes, timestamps and the directory layout are not. `/metadata` (the
+  install folder's `metadata/`, with the boot logs), the system image and the boot files are not encrypted either.
+  A CPU without AES instructions runs AES in software (slow); Adiantum is not selected.
+- **Updates and "previous system".** vold keeps the keys in `/data/unencrypted` and `/data/misc/vold`, wrapped by
+  KeyMint. An update with a newer security patch upgrades them to its patch level; AOSP's KeyMint then refuses them
+  to an older system, which would leave "previous system" unable to open the data. Our patch
+  `patches/system/keymaster` lets the software KeyMint use keys of a newer patch level as they are (it has no
+  rollback protection to keep). The check runs in the older system, so the previous system must itself be a build
+  with this patch.
+- **First start message.** pc-init cannot read file names in encrypted data, so it takes `/data/system_de/0`
+  (made by vold on the first start, in a folder that is never encrypted) as "started before" when
+  `/data/unencrypted` exists.
+- **What the protection is worth without a TEE.** Android ties each person's key to their credential through
+  the synthetic password: the credential is stretched with scrypt and combined with a KeyMint key and a Gatekeeper
+  handle. A phone has the keys and the guess counter in a secure processor; a PC here has none. KeyMint is AOSP's
+  software implementation (`android.hardware.security.keymint-service`, "Insecure KeyMint HAL"), whose root key is
+  a constant (all zeros), and Gatekeeper and its failure counter are software on the same disk. Someone who holds
+  the disk can therefore guess credentials offline at the speed of scrypt, with no limit on attempts. A long
+  password or passphrase protects the files; a 4 to 6 digit PIN or a pattern does not. A person without any
+  credential, and the system user's device-encrypted storage (the login screen, apps' device-protected data), have
+  keys that open without a secret: they are not protected against a stolen disk. The machine must also be off or
+  signed out when it is taken: a signed-in person's key is in memory.
+- **TPM**: the kernel has the TPM 2.0 driver and trusted keys. The right fix is to seal KeyMint's root key (and a
+  Weaver-like slot with the TPM's lockout counter) in the TPM, bound to the Secure Boot state, as BitLocker and
+  systemd-cryptenroll do; that makes the disk useless without this motherboard and rate-limits PIN guesses. Not
+  done: it needs a TPM client in the Rust KeyMint TA and hardware to test on. MacBooks have no TPM (T2 Macs have a
+  Secure Enclave Linux cannot use).
 
 ## Linux terminal
 
@@ -335,6 +478,70 @@ and those past the fifth are behind an arrow. `pc-tray` in each container's sess
 binds in the person's user (PcWayland's README, "System tray").
 Old X11 apps that only know the XEmbed tray show there too, through `pc-tray-x11`; their menu is the app's own X11
 window, so it does not open next to the icon.
+
+## Wallpapers
+
+Styles & wallpapers lists an **Unsplash** category with 24 built-in wallpapers (`PcWallpapers`, from `vendor/pc/ui`).
+Each one shows its title and "Photo by <name> on Unsplash", and the preview links to the photo's Unsplash page. The
+photographers are Luca Micheli, Martin Martz and Plufow Le Studio; the photos are free to use under the
+[Unsplash License](https://unsplash.com/license). Thanks to davewuk, who selected them in issue #264. The credits of
+every image are in `vendor/pc/ui/wallpapers/CREDITS`. The default wallpaper is unchanged.
+
+## Editing an app's icon and name
+
+The menu of an app (long press or right click) has **Edit** on the desktop, All Apps, the taskbar, its app list and
+search results. It opens a dialog with the app's icon and name. Tap the icon to pick another: the app's own icon, an
+icon of any installed icon pack (a searchable grid, the pack's own match for the app first), or an image from the
+gallery or the files (copied into the launcher's private storage and scaled to the icon size). **Reset** gives back the
+original icon and name.
+
+The choice is kept per app and user in the launcher's own preferences (`icon_overrides`, the images in its `files`
+folder) and applied by `IconCache` over what it loaded, so it wins over the global icon pack (Settings, Desktop) and
+shows everywhere the app does; saving or resetting refreshes the icons without a restart. If the chosen icon pack is
+uninstalled, the app goes back to the global pack's icon or its own.
+
+## First-run setup
+
+The first start of an installed system runs a setup in the style of GNOME's initial setup, for a PC screen
+(keyboard and mouse first, touch too), light or dark with the system. It is `pc.PcSetupActivity` in
+[SetupWizard](https://github.com/mateusseiboth/android_packages_apps_SetupWizard), a Compose window with a hero
+panel, step marks and Back, Skip and Next (Alt+Left and Alt+Right work anywhere). Pages in order:
+
+1. **Welcome**: the language (searchable).
+2. **Keyboard**: the layout of the physical keyboard (Japanese OADG109A included) with a field to try it.
+3. **Network**: Wi-Fi networks and the password; a cable counts as connected; Skip when offline; saved networks join
+   with no password.
+4. **Time zone and clock**: time zone search, the 24-hour switch and **Hardware clock in local time** for a dual boot
+   with Windows (the property `persist.sys.pc.rtc_local` of "Dual boot with Windows: the hardware clock", the same
+   switch as in Settings).
+5. **Your name**: the user's name, the one the login screen shows. With Google apps it also shows the Google
+   account, with the button that opens the add-account flow of Google Play services.
+6. **Taskbar**: single bar, two bars or classic with live previews; writes `pc_single_bar` and `pc_classic_bar` as
+   Settings > System > Taskbar does, when the page is left.
+7. **Appearance**: light, dark or automatic (UiModeManager) and an accent color (the preset Wallpaper & style stores
+   in `theme_customization_overlay_packages`), applied at once.
+8. **Privacy**: location (with Google Location Accuracy on the Google apps edition, microG's online location service
+   on microG) and diagnostics, the same consents the classic pages wrote.
+9. **Accessibility**: Ctrl+Alt+Z runs the accessibility shortcut (`KeyGestureController`), once a feature is set for it.
+10. **Ready**: summary and Start.
+
+The LineageOS pages that still make sense on a PC stay between the pieces (restore from a backup, device specific
+pages, biometrics and screen lock); SIM, recovery update, navigation, theme and the old Location and Features pages
+are not in the PC script (`raw/pc_wizard_script.xml`).
+
+- **Google apps edition**: Google's own setup runs first (welcome, network, account), unchanged. Its script
+  (`raw/wizard_script.xml`) then hands over to the PC setup (`pc_phase=gms`: keyboard to Ready, without the pages
+  Google already showed), whose Ready page sets `device_provisioned` and `user_setup_complete` (what the old Finish
+  page did) and goes on to Google's exit step.
+- **Live session** (`pc.live=1` on the kernel command line): the setup never shows. At every start SetupWizard sets the
+  provisioning flags, turns off its own and Google's setup screens and goes to the launcher; language is the build's
+  default and the time zone stays as it is. A Google account can be added later in Settings.
+- **Settings carried from the live session**: if the installer wrote `/data/misc/pc-setup/carry.conf` into the
+  installed system (UTF-8 `key=value` lines: `time_zone`, `locales`, `keyboard_layouts`, `night_mode` 0 auto, 1 no, 2 yes,
+  `time_24h` 0 or 1, `source=live`), SetupWizard applies it when it starts, shows "Kept from your live session" on
+  the matching pages and deletes the file; bad lines are ignored. The folder belongs to uid system (`0770`) and has the
+  label `pc_setup_data_file` (`sepolicy/private/pc_setup.te`). Wi-Fi networks come with the copied saved networks
+  and show as saved on the Network page.
 
 ## First start message
 
@@ -414,6 +621,27 @@ the "pc" screen (`kernel/patches/0007`: the reason in plain words, the function 
 computer, the last kernel messages in colors and a capybara in ASCII when there is room) and is kept: `efi_pstore` is on, and the next boot copies `/sys/fs/pstore` to the
 crashed boot's `pstore/` and deletes it. On the live ISO the logs go to a folder on the stick's partition.
 
+A live ISO written as is (a raw copy, from a phone for example) is read-only, so it cannot hold its own
+logs. When `pc-init` cannot remount the stick read-write, it looks for **another removable disk** (USB stick or
+SD card, any disk other than the one holding the ISO) with a FAT32 or exFAT partition, waits up to 5 seconds for
+USB to show up, mounts the first one it finds and keeps the same `lineage-pc-logs` folder there: `boot-1` to
+`boot-3` with `kernel.txt`, the logcat files and `boot_id`, flushed every second, so a boot loop or a hard
+power-off keeps them. It also writes a `README.txt` in the folder. With no such disk after 2 seconds, the console asks where to save the logs. The menu lists every partition
+the logs can go to, internal disks included (FAT32, exFAT, ext4, NTFS), each as the kind of disk (USB stick,
+SD card, internal disk and its model), size, file system and partition label. The first entry, **Do not save the
+logs**, is the default: arrow keys and Enter, or a number key, pick an entry, and with no key for 15 seconds
+(shown on screen, restarted by each key) the boot goes on without saving. Every key and the timeout beep on the
+PC speaker. The chosen partition gets the `lineage-pc-logs` folder at its root and nothing else is touched; it is
+mounted as it is, with no check and no format (an ext4 partition with an unfinished journal is not listed).
+The kernel has VFAT and exFAT built in (`kernel/pc.config`).
+
+To get the logs of a live system that does not boot:
+
+1. Format a second USB stick as FAT32 or exFAT, on a phone, a computer or any device.
+2. Plug in both sticks and boot the live system.
+3. Let it run for a minute, then power off.
+4. Plug the second stick into a phone or a computer and send the `lineage-pc-logs` folder.
+
 ## Debugging a real PC
 
 Most PCs have no serial port, so the GRUB entry **LineageOS (debug: adb over network)** turns adb on over
@@ -460,6 +688,61 @@ for it by DMI and sets two DMICs. `rootdir/pc-audio.sh` then finds the card's `D
 for the built-in microphone (any SOF card gets it), instead of the headset's on device 0. `pc-mixer` turns on
 the DSP microphones' `Dmic0 Capture Switch`, which starts off on SOF cards (the level stays as the topology sets it).
 
+SoundWire laptops (SOF with Realtek RT711, RT1316 and RT714, such as the Dell Latitude 7320 Detachable, #162) get
+their sound card last: the machine driver loads seconds after the controller, once the codecs are in, and the card
+used to appear after `pc-audio.sh` had given up, so no level was ever set. The script now waits (40 s at most)
+for a bound SOF controller that has no card yet. The card has the headset jack ("Jack Out") on PCM 0 and the
+speakers ("Speaker") on another PCM, while the audio HAL opens device 0: `pc-audio.sh` sets
+`vendor.audio.speaker.alsa` (`CARD_0_DEV_2`) and the audio HAL patch `0008` opens that PCM for the speaker output.
+`pc-mixer` also turns on the card's `Speaker Switch`, `Headphone Switch`, the amplifier's `DAC Switch` and the
+headset microphone's capture switches, which start off (on Linux the sof-soundwire UCM profile does it).
+Android has no wired headphone output on this card, so the jack plays nothing while the speaker output is routed.
+The 20261206-2300 logs (#162) showed the speakers still silent with no `vendor.audio.speaker.alsa` set: SOF names its
+PCMs `Speaker (*)` (the suffix of a dynamic PCM) in `/proc/asound/pcm`, and `pc-audio.sh` looked for `Speaker` only, so the
+HAL kept opening the jack's PCM 0 (the DMIC lookup had the same exact match and now accepts the suffix too). `pc-mixer` also
+selects the RT1316 amplifier's `RX Channel Select` as the UCM profile does: `L,R` for a single amplifier (the mono topology),
+`L,L` and `R,R` for a pair.
+
+The Lenovo Chromebook 500e Gen 3 (Google Boten, Jasper Lake, SOF with RT5682 and RT1015, #197) has no NHLT table either,
+and its capture PCMs are `DMIC (*)` (device 5, 48 kHz) and `DMIC16kHz (*)` (device 6, 16 kHz only). With
+`vendor.audio.mic.alsa` set by hand the HAL still failed with `cannot set hw params: Invalid argument`: the topology's
+DMIC PCMs take two channels at least (and only some formats), and the HAL opened the PCM with exactly what the recording
+stream asks for, a single channel. The audio HAL patch `0013` reads the PCM's parameters (`pcm_params_get`) before opening
+a built-in capture PCM and uses the closest format and channel count it takes, then converts to the stream's in the capture
+thread (S16/S24/S32/float, extra microphones dropped, mono as the mean of the first two). The sample rate is never changed:
+the 48 kHz `DMIC (*)` is the one `pc-audio.sh` publishes (the 16 kHz one does not match the lookup). No kernel option is
+needed: the Jasper Lake machine driver does not use the DMIC count of the NHLT table to pick its topology.
+
+A desktop has no internal microphone, and a USB webcam's is the only one (#141). The Sonix onn. 4K Webcam (3938:1390)
+registered no capture PCM, so `0019` gives it a quirk (mixer errors ignored, and the new `SKIP_VALIDATION` flag, which
+accepts its descriptors as the `skip_validation` module parameter would, for this device only), and
+`kernel/modules.options` sets `skip_validation=1 ignore_ctl_error=1` on `snd_usb_audio` as a second way in (the manual
+reload that worked passed exactly these two; its `quirk_flags=0x39381390:0x400` was not a valid value and was ignored).
+The onboard codec of a desktop still shows capture PCMs for its empty jacks, so `pc-audio.sh` looks at the codec's pins:
+with no pin that is a soldered-in Mic (`[Fixed]` or `[Both]` in `Pin Default`) and no DMIC, it offers the first USB card
+(found by its `usbid`, not by its name) that has a capture PCM as `vendor.audio.mic.alsa`. A USB card that probed
+without a capture PCM goes through three steps, one every 2 s, each after writing the device's quirks to the driver's
+`quirk_flags` parameter (the `USB_AUDIO_QUIRKS` table at the top of that part of `pc-audio.sh`, `VID:PID:flag|flag`, so
+another webcam is one more entry; `skip_validation` and `ignore_ctl_error` are read-only once the module is loaded, and
+`quirk_flags` is the one that can still be written): its interface is bound to the driver again, then the USB device is
+authorized again (`authorized` 0 then 1), then `snd_usb_audio` is loaded again with `skip_validation=1 ignore_ctl_error=1`
+(a module in use stays). The log line of each step shows the module's `skip_validation` value, and the script looks
+again for two minutes, so a webcam that probes late is found; all of it runs in the background before the script
+settles the card's levels. A laptop with an internal microphone keeps it. A USB microphone plugged in after
+those two minutes is left to Android's USB audio path.
+
+A display's sound (HDMI and DisplayPort, #250) is an output of its own. The kernel has an `HDMI/DP,pcm=N Jack` control
+for each display output (on the HD Audio card on Intel and SOF, on the GPU's card on AMD and NVIDIA), on while a display
+that takes sound is connected, but no switch or extcon, so Android never heard of it. `HdmiAudioJackObserver` in
+`frameworks/base` (started by `WiredAccessoryManager`, its jack reads in JNI) watches those controls on every card and
+connects `AUDIO_DEVICE_OUT_HDMI` while one is on, with the jack's PCM as its address (`CARD_0_DEV_3`) and the monitor name
+from the display's ELD as its name; with several on, the display connected last plays. A change counts once it has held
+1.5 s, so a mode change (resolution, refresh rate) does not stop the media playing on the display. The policy's primary
+module has an `HDMI Out` device port and a dynamic `hdmi output` mix port, and the audio HAL patch `0014` gives it the
+display's formats from the ELD control of that PCM: 16-bit LPCM, stereo plus 5.1 and 7.1 when the display takes them, its
+sample rates up to 48 kHz. `StreamPrimary` opens the PCM named by the address. Media goes to the display when it is
+connected (Android's rule for a wired output); the output picker lists it with the display's name.
+
 ### Touch screen and pen (iptsd)
 
 On the Surface Pro 4 to 7 and Surface Book 1 to 3 (IPTS) and later models with ITHC, the kernel only
@@ -482,12 +765,49 @@ and a suspend attempt in the middle left the touch screen dead until the next re
 the `iptsd` SELinux domain. Other PCs skip it at once. The ithc driver (Surface Pro 8/9 and later) also makes three input devices of its
 own (`Intel Touch Host Controller`, `... Touchscreen`, `... Stylus`) that duplicate iptsd's: their wakeup sources
 abort every suspend attempt, so `rootdir/excluded-input-devices.xml` keeps InputReader from opening them at all
-(ithc brings them back as new devices after each resume, so inhibiting them never held) (#129). Device presets come from
-`/vendor/etc/iptsd/presets`; a `.conf` file dropped in `/data/vendor/iptsd` tunes a device without a new
+(ithc brings them back as new devices after each resume, so inhibiting them never held) (#129). The ipts driver (Surface Pro 4 to 7, Surface
+Book 1 to 3) has the same duplicates, named `IPTS VID:PID` with `Touchscreen` and `Stylus` suffixes: the list holds every
+VID:PID iptsd has a preset for plus the Surface Pro 7's `045E:099F` (#190). The MEI controller also removes its clients
+(ipts among them) in its own suspend callback, and the HID device's removal uevents made a listener's wakeup source
+active, so every s2idle attempt of a Surface Pro 7 aborted 13 ms after `Stopping IPTS`. A kernel patch
+(`kernel/patches-on-surface/0001-*`, applied by `build_kernel.sh` after the linux-surface series, since it changes files
+that series adds) stops IPTS and destroys the HID device from a PM notifier at `PM_SUSPEND_PREPARE`, while processes still run;
+an aborted suspend starts it again at `PM_POST_SUSPEND`, and a real one probes it afresh on resume. Device presets come from
+`/vendor/etc/iptsd/presets` (external/iptsd `etc/presets`, matched by the `[Device]` vendor and product; the Surface Pro 7 `045E:099F` and Pro 9 `045E:0C52`
+presets stop the finger dropping out while swiping, #199, #198); the sample config and then a `.conf` file dropped in `/data/vendor/iptsd` load after them and win, so a device can be tuned without a new
 build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `iptsd`.
+
+The touchpad of the Surface Go 2's Type Cover (USB `045e:096f`) starts in mouse mode, and hid-multitouch switches it
+to touchpad mode as it binds. The cover sometimes misses that request and stays a plain mouse (a faster pointer, no
+tap or two-finger scroll, or a pointer that stops) until it is detached and attached again (linux-surface #305, #238).
+`touch/pc-typecover.sh` (Surface Go 2 by DMI product name, from boot, in the `pc_typecover` domain) reads the cover's
+`Microsoft Surface Type Cover Mouse` input, which sends no motion in touchpad mode: on motion it binds hid-multitouch to
+the touchpad again (the request goes out again, the keyboard stays), and if the motion goes on it reconnects the
+cover through the USB device's `authorized`, as detaching it does. Two tries per attach; a fix that held 5 minutes
+counts as done. It logs to logcat as `pc-typecover`. `kernel/patches-on-surface/0003-*` gives the cover
+`USB_QUIRK_DELAY_INIT`, which linux-surface gives the Surface Go 3 cover (`045e:09b5`) for the same failure (#1059).
+A Go 2 can also come with the Go 3 cover (`045e:09b5`, its inputs named `Microsoft Surface Keyboard ...`): the
+script watches either one. A cover that lost the request can also answer nothing at all, with no motion to wait
+for, so the script connects the cover again once at boot and again after every resume from sleep or cut-short sleep (the
+counts in `/sys/power/suspend_stats/success` and `fail` grow), and logs `boot:` or `resumed from sleep:` as `pc-typecover`.
+Kernel patch 0036 leaves out hid-multitouch's suspend request for these covers: the cover does not answer it,
+usbhid waited 10 s, failed the suspend (`usbhid 1-7:1.3: suspend error -5`) and the Surface Go 2 woke up by
+itself 10 to 15 s after going to sleep, with the touchpad dead (#238, #270).
 
 ## Hardware support
 
+- **NVIDIA** (nouveau, #257): Vulkan runs on NVK from Turing (RTX 20, GTX 16) on. `vulkan_pc.c` asks the render node
+  for nouveau's chipset (`NOUVEAU_GETPARAM_CHIPSET_ID`, 0x160 and up); older GeForce cards (Tesla to Volta) keep
+  nouveau's OpenGL and no Vulkan, so `pc-drivers.sh` takes the Vulkan features away there as before. Turing and
+  newer run NVIDIA's GSP firmware (`nvidia/<chip>/gsp/gsp-570.144.bin`, 535.113.01 as the fallback), which nouveau
+  loads by itself; most of those chips reach it through a symlink to another chip's folder (`ga106/gsp ->
+  ../ga102/gsp`), and `kernel/stage_firmware.sh` now puts linux-firmware's symlinks in the image as symlinks
+  (`pc_firmware_links`). Copied as files, a link to a folder had come out as an empty file, and each link to a file
+  was a second copy of it (437 MB). OpenGL stays on nouveau's own driver up to Ada
+  (`debug.mesa.nouveau.use.zink=false` in `device.mk`; Mesa's loader would pick Zink on NVK there). Blackwell, which
+  nouveau's OpenGL does not run, gets Zink. To try Zink on Turing to Ada: `setprop debug.mesa.nouveau.use.zink
+  true`, then `stop; start` (until the next boot). Check: `dmesg | grep -i gsp` shows `RM version: 570.144`, and
+  `cmd gpu vkjson` names the card with `NVK` in its `deviceName`.
 - **Processor**: Android's x86_64 build needs SSSE3, SSE4.1, **SSE4.2** and **POPCNT** (Intel Core 1st
   generation or newer, AMD Bulldozer or Jaguar or newer). A Core 2 starts the kernel and then panics when
   `init` meets an unknown instruction (`Attempted to kill init! exitcode=0x00000004`).
@@ -512,24 +832,110 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   `/sys/.../device/type` is not `SD` (an eMMC is `MMC`), when it is an `mmcblk*boot0`, `boot1` or `rpmb`, or
   when it is the disk behind `/mnt/src`, `/metadata` or `/data` (the running install, also a USB stick).
   Real SD readers keep working on every PC.
+- **Built-in keyboard**: `keyboard/Vendor_0001_Product_0001.idc` (the i8042 AT keyboard of laptops) sets
+  `keyboard.orientationAware = 0`: InputReader turns the arrow keys of a built-in keyboard with the display rotation,
+  which sent them the wrong way on a portrait-native panel such as the Chuwi MiniBook X (#142).
+- **Webcam orientation**: the external camera HAL reports sensor orientation 0. On a portrait-native panel
+  (Chuwi MiniBook X, #142) the image came out turned 90°, so `rootdir/pc-camera.sh` (init.pc.rc, post-fs, DMI match)
+  binds `camera/external_camera_config_portrait_panel.xml` (`Orientation degree="90"`) over
+  `/vendor/etc/external_camera_config.xml` before the camera HAL starts. Add another model to `is_portrait_panel`.
+- **MacBook keyboard backlight** (#158): applesmc registers the LED `smc::kbd_backlight`, but under the SMC
+  platform device, so Android's input reader never attached it to the keyboard and F5/F6 did nothing.
+  `touch/idc/apple-kbd-backlight.idc` (installed by `device.mk` for the internal keyboard product ids
+  0223 to 0264 of Apple) sets `device.additionalSysfsLedsNode` to that LED, and `rootdir/ueventd.rc`
+  makes its `brightness` writable by `system`. The keys then go through Android's own keyboard backlight
+  controller (needs the Apple fn keys in media mode, the hid-apple default).
+  The IDC file is chosen by vendor and product, so the MacBook's touchpad (`bcm5974`) read it too and became a
+  second owner of the LED: the keyboard backlight controller kept one state per device, and the touchpad's
+  never saw F5/F6, so it rewrote its own level on every key press and the light only flashed.
+  `patches/frameworks/native/0002` attaches the extra lights of an IDC file to devices with keys only.
 - **Touchpad calibration**: `touch/idc/` holds IDC files that `device.mk` installs in `/vendor/usr/idc/`.
   `Vendor_04f3_Product_009a.idc` (Elan I2C touchpad of the Acer Chromebook Spin 11 R751T, #86) lowers
   libgestures' tap pressure threshold, because the pad reports pressure 5 to 18 on a light tap. Only the
   tested device has one.
+  Apple trackpads (`bcm5974`, #140) reported no position resolution, so libgestures assumed 32 units/mm and
+  saw the pad three times too large: two finger scroll and two finger tap never fired.
+  `kernel/patches/0018` sets 94 x 92 units/mm (libinput's values for these pads).
+- **Lenovo Legion Go 2 controller** (#236, 17ef:61eb in XInput mode): `xpad` reports it as "Generic X-Box pad",
+  with the right stick on `ABS_RX`/`ABS_RY` and the triggers on `ABS_Z`/`ABS_RZ`. Android's `Generic.kl` reads
+  `ABS_Z`/`ABS_RZ` as the right stick, so the triggers moved the right stick.
+  `gamepad/Vendor_17ef_Product_61eb_Version_0100.kl` (installed in `/vendor/usr/keylayout/`) maps it like the
+  Xbox 360 pad; version 0100 limits it to the `xpad` node, so the controller's HID keyboard, mouse and
+  touchpad (version 0110) keep `Generic.kl`. The touchpad is a Windows Precision Touchpad, but `hid-lenovo-go`
+  claimed every interface and generic hid-input folded its contacts into one `BTN_TOUCH`/`ABS_X`/`ABS_Y` set,
+  so it never moved the cursor. `kernel/patches/0030` rejects that interface in `hid-lenovo-go` so
+  `hid-multitouch` drives it.
+- **QEMU tablets**: `usb-tablet` and `virtio-tablet-pci` report absolute X/Y positions and mouse
+  buttons. The USB one has no `BTN_TOUCH`, so Android dropped it; the virtio one also advertises
+  wheel keys, so Android made it a keyboard. In both, clicks did nothing.
+  `touch/idc/QEMU_Tablet.idc` sets `touch.deviceType = touchScreen` and the new
+  `touch.emulateTouch` property; `patches/frameworks/native` then classifies the device as a
+  single-touch screen and uses the primary button as the touch contact, so a click and drag arrive as
+  a touch at the absolute coordinates. The file is installed for QEMU's USB tablet names, the virtio
+  tablet's name, and the virtio tablet's vendor/product ID (0627:0003). `device.internal = 1` treats
+  it as the VM's built-in panel (the primary display; no external display lookup), and
+  `touch.orientationAware = 1` keeps touches aligned when the display rotates. Android draws no
+  cursor for a touch screen, so QEMU's own pointer is kept visible with the display option
+  `show-cursor=on` (`iso/run_vm.sh` sets it for `--tablet` and `--virtio-tablet`).
 - **Tablet mode** (#119): on a PC with a touchscreen, a switch in Settings > System and a quick settings tile
   turn it on and off. A 2-in-1's tablet mode switch (`SW_TABLET_MODE`) turns it on when the screen folds back
   and off when it unfolds, also when that happened while the PC was off. While it is on, the built-in keyboard,
   touchpad and pointing stick are disabled and hidden from apps (games such as Call of Duty Mobile then show
   their touch controls) and the on-screen keyboard shows; USB and Bluetooth keyboards and mice keep working.
+  A built-in device that carries the volume, brightness, power or sleep keys (a keyboard, or a touchpad or pointing stick
+  sharing its device node with the tablet's buttons) stays on, hidden from apps, and only those keys get through.
   Built-in means what Android calls internal: not on USB or Bluetooth, or an IDC file with `device.internal = 1`
   (the way to mark a laptop keyboard that sits on an internal USB bus). The device that reports the fold or the
+  Apps also get the touchscreens without keyboard, d-pad and gamepad sources (a HID keyboard collection merged
+  into the touchscreen would make games see an external controller).
   lid is never disabled, and without a touchscreen nothing is. The state is `Settings.Global pc_tablet_mode` and
   survives restarts; `PcTabletModeController` in `frameworks/base` does the work and `dumpsys input` lists the
   devices it disabled.
+- **Touchpad key** (#260): the laptop's touchpad key (Fn+F6 on an ASUS Vivobook; the kernel's `KEY_TOUCHPAD_TOGGLE`, `KEY_TOUCHPAD_ON` and
+  `KEY_TOUCHPAD_OFF`, which `Generic.kl` maps to F21, F22 and F23, or a plain F21 from the keyboard) turns the built-in touchpad off and on.
+  Only keys of a built-in device count and they never reach apps. The state survives restarts (`Settings.Global pc_touchpad_off`) and
+  `PcTouchpadToggleController` in `frameworks/base` does the work; `dumpsys input` shows it. Tablet mode keeps the touchpad off by itself and the key does nothing then.
+- **Japanese keyboard** (#263): Settings > System > Keyboard > Physical keyboard > Set up keyboard layouts lists **Japanese** (OADG109A),
+  `keyboard_layout_japanese` in `frameworks/base/packages/InputDevices`. The symbols follow the key tops (`"` on 2, `@` on the
+  key left of `[`, `:` and `*`, `¥` and `|` on the yen key, `\` and `_` on the ro key). The yen, ro, Henkan, Muhenkan and Katakana/Hiragana keys come
+  from `Generic.kl`; Hankaku/Zenkaku reaches Android as the grave key, so the layout gives it no character and a `ZENKAKU_HANKAKU` fallback.
 - **Bluetooth**: the stack starts the profiles a PC needs (A2DP source, AVRCP, HFP, HID host, GATT, OPP, PAN);
   LE Audio is off. Controllers without Low Energy work, and the default HAL no longer spins on short rfkill
   reads.
+  On the legacy Intel ROM (Wireless 7260, USB 8087:07dc) the discovery LE scan runs at half the duty cycle:
+  at 100% the controller never ran the Classic inquiry, which ended after 12.8 s with no result while LE
+  devices showed ([#167](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/167), not confirmed
+  yet; `patches/packages/modules/Bluetooth/0003`).
+- **Samsung Galaxy Book 12 (SM-W720)** ([#154](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/154), 🔧 not
+  confirmed on the PC yet):
+  - Speakers: the ALC298 has two smart amplifiers on the codec's I2C bus that none of the other Samsung fixups
+    wake. `kernel/patches/0026` adds a fixup for subsystem 144d:c14f (`model=alc298-samsung-sm-w720` forces it) that
+    sends the sequence of the Windows driver (the two amplifiers, the codec's own registers, speaker or headphone
+    routing by jack) at every codec init, so a resume sends it again. The volume controls are the generic ones.
+  - Brightness: the OLED panel ignores the backlight class and takes its brightness through DisplayPort AUX
+    writes. `pc-oled.sh` (`lights/`, started by `init.pc.rc`, this model only: DMI product `Galaxy Book 12`) runs
+    `pc-oled-brightness watch` (`external/SamsungGalaxyBook12`, our fork, with `patches/external/SamsungGalaxyBook12`
+    adding its Android.bp), which sends every value Android's slider writes to the backlight file to the panel and
+    sends it again after a suspend. Below about 40 of 100 the panel flickers (Teetoow's note). It needs the fork in
+    the tree; without it `device.mk` skips the tool.
+  - Bluetooth: see below, the QCA6174 had no address of its own.
+- **Apple Cirrus CS4208 sound (MacBook Air 7,2)** ([#161](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/161),
+  ✅ confirmed): Apple's EFI writes the codec's subsystem id and pin layout at power-on, and the kernel tells a Mac
+  by that id. `pc-audio.sh` binds the controller again to make it card 0; the codec idled in between, was powered
+  down and came back with the chip's own values (`Subsystem Id: 0x10134208`, four speaker pins): no fixup, the
+  speaker amplifier (GPIO0) off, stereo and the microphone on unwired pins. `pc-audio.sh` now keeps the codecs
+  powered (`snd_hda_intel` `power_save` 0) from the probe until the cards are in place, then restores it. As a
+  second guard, `kernel/patches/0028` picks the fixup from DMI when the codec matched none: `mba6` on the MacBook
+  Air 6,x and 7,x, GPIO0 on any other Mac.
+- **QCA6174 Bluetooth address**: a QCA6174 whose NVM holds no address (Galaxy Book 12) answers `00:00:00:00:5A:AD`,
+  the same on every such PC, and devices paired to it dropped and could not reconnect.
+  `kernel/patches-on-surface/0002` (applied after the Surface series, which also changes `btusb.c`) gives it an
+  address hashed from the PC's DMI identity (stable, different from PC to PC, locally administered; random
+  without a DMI identity) with the controller's own address command, only when the controller reports that default
+  one, at every open.
 - **Wi-Fi**: nl80211 without a vendor HAL; the framework adds `wlan0` (Marvell's interface is renamed to it).
+  The Wi-Fi hotspot runs on `hostapd` (`BOARD_HOSTAPD_DRIVER`, package `hostapd`) with its AIDL service
+  `IHostapd/default`; without it the hotspot cannot start or change its settings.
   P2P is off on `wlan0` (`wifi/wpa_supplicant_overlay.conf`): on adapters without a dedicated P2P device
   (ath9k, mwifiex, most USB adapters) the supplicant would otherwise register `wlan0` as its P2P interface
   and the framework could not add the station.
@@ -556,13 +962,24 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   only for use with a Broadcom Product", under that agreement and with a copy of it, and makes the distributor
   defend and indemnify Broadcom against third-party claims. The module is proprietary (`MIXED/Proprietary`
   taints the kernel); the wrapper around it only carries open patches.
-- **Audio**: `pc-audio.sh` makes the first analog card card 0 and raises its levels; HD Audio capture uses a
+- **Audio**: `pc-audio.sh` makes the first analog card card 0 and raises its levels (by suffix, when a codec's
+  controls carry none of the usual names, and it logs the codec's subsystem id, #139); HD Audio capture uses a
   48 kHz stereo profile with the capture unmuted; SOF cards (Surface Pro 7) get their DMIC microphones, and Intel
   AVS cards (Chromebooks) their speaker card and DMIC (#59). Recordings no longer stutter: the audio HAL stopped
   pacing capture like the emulator and reads the sound card one period at a time (`patches/hardware/interfaces/0005`
   and `0006`, #72). An AVS volume control starts at its maximum: the DMIC topology's `DMIC Volume` started at 0 and the
   microphone recorded silence (`kernel/patches/0013`, #59). The kernel skips HD Audio jack events of a codec without a driver, which panicked a PC
   that restarted right after boot (`kernel/patches/0010`, #80).
+- **Playback delay and crackle** (#167): playback went through three buffers of 4096 frames in series (the mixer's,
+  the audio HAL's pipe and the sound card's), about a third of a second between a GBA emulator and the speaker,
+  and the HAL paced the stream like the emulator, which skipped a whole buffer of sound each time AudioFlinger was
+  late (`logcat -s AHAL_StreamPrimary` showed `skipping transfer (4096 frames)` hundreds of times while Eden played).
+  `patches/hardware/interfaces/0010` makes playback write straight to the sound card from the stream's worker (the
+  blocking write paces it; nothing is dropped or skipped) and sets the primary output's buffer to 20 ms (1024 frames at
+  48 kHz) instead of 85 ms. Capture keeps its pipe and buffer. There is still no fast (`FAST`/`RAW`) or MMAP output:
+  the policy has only the primary output, so AudioFlinger logs `mismatch between requested flags` for Oboe/AAudio
+  low-latency streams and serves them from the normal mixer. A second output on the same HDA PCM would need the HAL to
+  mix, so it is not offered yet.
 - **Slow drivers**: `kernel/modules.blocklist` keeps modules whose probe takes seconds out of ueventd, which loads
   one module at a time and makes no device node meanwhile; `rootdir/pc-slow-modules.sh` loads them in the
   background. hp-wmi took 2 s on an HP Pavilion x360, long enough for apexd to give up and Android to reboot in a
@@ -573,11 +990,94 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   needs; CameraX builds 720p and 1080p from it on a webcam that has those sizes. The webcam HAL also lists
   each frame rate as a fixed range (`patches/hardware/interfaces/0004`): CameraX apps such as Aperture only
   offer video at a fixed rate, and crashed in video mode without one (#72).
+- **Cameras behind an Intel IPU6** (Surface Pro 9, #130; in progress, not tested yet): [libcamera](https://libcamera.org/)
+  (LGPL-2.1+, upstream v0.8.0 at `external/libcamera-upstream`; AOSP's `external/libcamera` is ChromeOS' older copy
+  without the software ISP) is built by aospext with its simple pipeline, software ISP and Android camera HAL
+  (`camera.libcamera`), which LineageOS' AIDL provider for camera HAL modules loads (`ro.hardware.camera=libcamera`,
+  `ICameraProvider/internal/0`). Our changes are patches in `camera/libcamera/patches`, applied to aospext's copy:
+  the IPU6 takes unpacked 10-bit Bayer (`bayer_packing: unpacked` in `camera/libcamera/configuration.yaml`; packed
+  overflows the CSI-2 FIFO), stray high bits of unpacked samples are cleared, the HAL reports only the rotation
+  libcamera leaves (the front OV5693 flips in the sensor, the rear OV13858 has no flips and reports 180), an `aosp`
+  platform allocates and maps buffers through libui's gralloc, every Android stream (preview, YUV, JPEG) is made in
+  software from the software ISP's RGB (or a greyscale sensor's R8/R10), and cameras load without a
+  `camera_hal.yaml` entry. `kernel/patches/0031` reports the OV13858 upside down and starts the OV5693 with both
+  flips on. Software ISP tuning: `camera/libcamera/ipa/softisp`. `libcamera-cam` (libcamera's `cam`) is in
+  `/vendor/bin` for tests from a root shell with `stop vendor.camera.provider`. Building it needs python3 with
+  jinja2, ply and yaml, and openssl, on the build machine.
+- **FaceTime HD camera (MacBooks)**: the Broadcom 1570 PCIe camera (`14e4:1570`) of 2012 to 2017 MacBooks has no USB
+  or UVC side, so it needs [patjak's `facetimehd`](https://github.com/patjak/facetimehd) (GPL-2.0, our fork [mateusseiboth/facetimehd](https://github.com/mateusseiboth/facetimehd)), built out of tree
+  by `kernel/build_facetimehd.sh` (the commit is pinned in the script; it compiles unchanged against 7.2) and
+  kept out of ueventd (`kernel/modules.blocklist`). The camera's own processor runs Apple's firmware, which
+  Apple's license does not let anyone redistribute, so it is not in the image: **Diagnostics > Camera** has a
+  **Download firmware** button for the Mac's owner. It starts (`ctl.start`)
+  `pc-facetimehd-fw` (`rootdir/pc-facetimehd-firmware.sh`), which fetches only the pieces it needs from Apple's
+  macOS Sierra 10.12.6 update with HTTP range requests (about 18 MB: `AppleCameraInterface` for `firmware.bin`
+  5.60.0, which every FaceTime HD Mac supports including the 12-inch MacBook, and `AppleCameraAssistant` for the
+  eleven sensor calibration files `NNNN_01XX.dat`), checks each against the SHA-256 sums pinned from
+  [facetimehd-firmware](https://github.com/patjak/facetimehd-firmware) and keeps them in
+  `/metadata/pc-firmware/facetimehd` of the install folder (so updates keep them). `pc-facetimehd.sh` (post-fs, and
+  again after the download) binds that folder over the empty `/vendor/firmware/facetimehd`, where the kernel looks,
+  loads the module and binds the camera; the driver picks the calibration file by sensor (the files are optional,
+  the camera works without them but with less accurate colors). The driver exposes one `/dev/video` node that
+  streams YUYV at the sensor's size (1280x720, or 848x588 on the 12-inch MacBook) and no MJPEG, which the external
+  camera HAL did not list: `patches/hardware/interfaces/0011` adds YUYV (converted with `libyuv::YUY2ToI420`; a
+  webcam with both keeps MJPEG) and reports a camera on the PCI bus as the front camera, like a built-in USB
+  webcam. Not checked on a MacBook yet (see Tested devices). `pc-facetimehd-firmware.sh` needs `curl` (added to the
+  image, HTTPS with Android's CA folder), `sha256sum`, `gzip`, `head` and `tail` from toybox, and `pc-xzcat`
+  (`xzcat/`, built on `liblzma` of external/lzma, installed in `/vendor/bin`) because toybox has no `xz` or `xzcat`:
+  that missing tool made the first version fail on every Android PC with "Could not download the firmware from Apple"
+  (#185), although the script had run fine on a Linux host. Every step and the exact error go to logcat
+  (`logcat -s pc-facetimehd-fw`, with curl's exit code and the PC's date). On failure `vendor.pc.facetimehd.state` is
+  `failed` and `vendor.pc.facetimehd.reason` says why (`network`, `clock` for certificate errors from a wrong date,
+  `apple` for an HTTP error from Apple's server, `damaged` for a bad download or checksum, `storage`, `tools`), and
+  Diagnostics shows the matching sentence. The service runs as `root` in init's shell domain while SELinux is
+  permissive; it needs its own domain (network, `/metadata`, `/data/local/tmp`, the properties) before enforcing.
+- **Discrete GPU off when idle** (#189, `rootdir/pc-gpu-power.sh`, post-fs, before the composer opens the cards):
+  - *MacBook with gmux* (apple-gmux, built in: `kernel/config.d/gmux.config`): the firmware leaves the panel mux on the
+    discrete Radeon when the system is not macOS, so i915 cannot read the eDP link ("failed to retrieve link
+    info, disabling eDP") and the Radeon drives the screen at 50 to 60 C at idle (no ACPI power resource: only gmux
+    can cut the power). Kernel patch `0024` can switch the mux and the default VGA device to the Intel GPU in
+    gmux's probe, but it is **off by default on every model**: version 20261207-1737 did it on the MacBookPro11,5
+    and the screen went black with the system never coming up (#189). The switch happens only with
+    `apple_gmux.igd=1` on the kernel command line (GRUB entry "LineageOS (MacBook: Intel GPU, experimental)").
+    Then the script waits for both GPUs and the internal panel on the Intel one, and writes `OFF` to
+    vga_switcheroo; no panel on the Intel GPU: it writes `DIS` and the Radeon takes the panel back. Without the
+    parameter the Radeon stays the active GPU and the script changes nothing here. `vendor.pc.dgpu` says `off` or
+    `back` when the switch ran; `pc.dgpu=on` on the kernel command line leaves everything as the firmware has it.
+    **With the Radeon off, the ports wired to it (HDMI, Thunderbolt/DisplayPort) show nothing**: write
+    `echo ON > /sys/kernel/debug/vgaswitcheroo/switch`, then `echo DIS > ...`, as root in the Terminal, for an
+    external screen. Check with `apple_gmux.igd=1`: `cat /sys/kernel/debug/vgaswitcheroo/switch` shows
+    `IGD:+:Pwr` and `DIS: :Off`; `dmesg | grep -i gmux` has "switching the panel to the integrated GPU".
+  - *Any other AMD discrete GPU* that drives no screen and is not the boot GPU gets `power/control` `auto` (GPU,
+    its audio function and the bridge above), so amdgpu or radeon runtime-suspends it while nothing uses it
+    (D3cold where the board has `_PR3`). `/sys/bus/pci/devices/<addr>/power/runtime_status` shows `suspended`.
+    A GPU that drives a connected output is left alone. NVIDIA keeps its own handling in `pc-drivers.sh`.
+  - *Which GPU draws*: gralloc (minigbm's gbm_mesa driver) allocates every buffer on the render node of the GPU that
+    drives the laptop's own panel (eDP, LVDS or DSI connected), and the Vulkan dispatcher (`vulkan_pc.c`) follows the
+    same rule; with no such panel it is the last render node, as before. A hybrid laptop with Intel on the panel and an
+    AMD card beside it used to draw on the AMD GPU into buffers the Intel display engine could not read (white screen
+    with horizontal bands, #192). `logcat | grep minigbm` shows `Found GPU ... (panel node ...)`.
+  - *A monitor on the other GPU* (the HDMI port of an NVIDIA card on nouveau, the panel on Intel): the panel's GPU
+    draws everything and `drm_hwcomposer` shows that display through a copy of each frame. Its client target is
+    allocated linear (minigbm, only while connected screens hang on two GPUs), the display's GPU copies it into a
+    scanout buffer of its own (EGL on its render node, `libEGL_mesa.so`; the CPU if EGL fails) on a separate thread,
+    and the plane flips to the copy. The copy runs about one frame behind and never holds the panel's vsync back; the
+    monitor keeps its own refresh rate. Laptops with one GPU, and PCs with no panel, are unchanged.
+    `logcat -s drmhwc` shows `Display N is on another GPU than the renderer`, `Client target copy path ...: EGL` and,
+    every two seconds, the copy rate and time.
+  - If the Radeon stays on as the display GPU, idle heat comes from its clocks: amdgpu's SI power management
+    (`cat /sys/class/drm/card*/device/pp_dpm_sclk pp_dpm_mclk power_dpm_force_performance_level`) most likely keeps the memory
+    clock high on a panel as large as 2880x1800 (switching it needs enough blanking time; not measured here, the
+    readings are for the reporter), a kernel matter, and switching the panel to the Intel GPU is the fix.
 - **Video**: Codec2 through the AIDL HAL (`media.c2.hal.selection=aidl`) and a seccomp addition for Mesa in
   `media.swcodec`. The video engine of the GPU decodes H.264, HEVC, VP8, VP9 and AV1 and encodes H.264
   (`codec2/`, VA-API, no copies); apps get it first, except AV1
-  (its 10-bit streams are not decoded), and the software codecs stay. Tried on a Ryzen 5600G only. `setprop
-  persist.vendor.pc.hwvideo 0` turns the video engine off (only the software codecs stay), at once and after restarts. An encoder's input surface (screen recording) comes
+  (its 10-bit streams are not decoded), and the software codecs stay. HEVC Main 10 is decoded too, when the driver has
+  `VAProfileHEVCMain10` (`vainfo`): the frames are P010 (`HAL_PIXEL_FORMAT_YCBCR_P010`), a 10-bit stream is told to the
+  framework as the output format `color-format` P010, and a driver without Main 10 does not declare the profile. VP9
+  profile 2 is not decoded. `logcat -s PcDecoder PcOutputBlocks minigbm` shows `10-bit stream: frames are P010`.
+  Tried on a Ryzen 5600G only. `setprop
+  persist.vendor.pc.hwvideo 0` turns the video engine off (only the software codecs stay), at once and after restarts. On Intel GPUs on the `xe` kernel driver (Lunar Lake and later) the decoders are not offered, so video uses the software decoders: the decoded frames came out as green static (#160). `setprop persist.vendor.pc.hwvideo.xe 1` and a restart lets the decoders use that GPU again, for testing. Apps that cannot show the GPU's frames (Facebook, Instagram, Messenger, Threads and their Lite versions, #125) are listed in `codec2/service/pc_hwvideo_blocklist.txt` (`/vendor/etc/pc_hwvideo_blocklist.txt`, one package a line): the HAL refuses them its decoders and their MediaCodec takes the software one. An encoder's input surface (screen recording) comes
   from the framework (`debug.stagefright.c2inputsurface=-1`): there is no OMX to ask for it. A multi-touch screen is declared on every PC (with `faketouch`), so the Play Store lists the apps and games that require one; the key mapper plays their touches from the keyboard and mouse.
 - **Play Store and the headless system user**: the Play Store stays installed in user 0. The Play Store of the
   person's user starts its installs through a service of user 0's Play Store (`MultiUserCoordinatorService`);
@@ -590,7 +1090,9 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
   `cdc-wdmN`, `wwanN` and serial ports, or the kernel's `wwan` class), and then:
   - **Data**: our own MBIM client (no libmbim) opens the device, reads its capabilities, checks the SIM (no SIM or
     a PIN-locked one only shows in Settings, quietly), turns the radio on, registers, attaches, connects with the
-    APN (empty first, so the modem and the SIM choose; then the APNs provisioned on the SIM), reads the IP
+    access point (`modem/daemon/AccessPoint.cpp`: the APN set in Settings, or an empty one first, so the modem and
+    the SIM choose, then the APNs provisioned on the SIM; with the user name, password, authentication and IP type
+    set in Settings, each authentication and IP type tried in turn), reads the IP
     configuration and puts the addresses and MTU on `wwan0` (rtnetlink). It reconnects when the network drops.
     `PcModem` (a system app) registers a `NetworkAgent` for `wwan0`, so Android gets a metered cellular network with
     routes, DNS and validation. A NetworkAgent was picked over Ethernet because `EthernetTracker` runs DHCP on the
@@ -604,24 +1106,54 @@ build (options in `/vendor/etc/iptsd/iptsd.conf`). iptsd logs to logcat as `ipts
     first, because a Qualcomm modem's NMEA port streams empty sentences while its engine is off), a serial port
     that already streams NMEA, AT commands for Quectel (`AT+QGPS=1`), Sierra (`$GPS_START` written to
     the NMEA port), Fibocom, Telit, SIMCom, u-blox, and the `AT$GPS=1` and `AT+GPS=1` variants.
-  - **Settings**: Network & internet > Mobile data: the switch (`persist.sys.pc.modem.enabled`), the APN
-    (`persist.sys.pc.modem.apn`, empty for automatic), the modem's state and the GPS state. The entry shows only
-    where the daemon found a modem.
+  - **Settings**: Network & internet > Mobile data: the switch (`persist.sys.pc.modem.enabled`), the access point,
+    the modem's state and the GPS state. The entry shows only where the daemon found a modem. The access point
+    dialog has the fields of Android's APN editor that an MBIM session uses, one property each, all empty for
+    automatic: APN (`persist.sys.pc.modem.apn`), user name and password (`apn_user`, `apn_password`),
+    authentication (`apn_auth`: `none`, `pap`, `chap`, `pap_chap`; automatic is PAP or CHAP with a user name, none
+    without), MCC and MNC (`apn_mcc`, `apn_mnc`: the access point is used only with a SIM whose IMSI starts with
+    them), APN type (`apn_type`: used for mobile data when empty or with `default` or `*`, as on Android), protocol
+    and roaming protocol (`apn_protocol`, `apn_roaming_protocol`: `ipv4`, `ipv6`, `ipv4v6`; automatic is IPv4v6
+    and then IPv4; the roaming one applies while the modem is registered on another network). An access point for
+    another carrier or without `default` is left out and the automatic one is used, which the log says. Proxy and
+    MMS fields are not there: the daemon carries no MMS. A session that the network accepts but gives no address
+    goes on to the next attempt.
   - **Diagnostics**: everything the daemon tries and gets goes to logcat with the tag `pc-modemd` (the GNSS HAL
     uses `pc-gnss`, the app `PcModem`), so the Diagnostics app's log zip shows where it stopped.
     `adb shell pc-modemd --probe` prints the same report (device capabilities, SIM, radio and registration state,
     the IP configuration, each GPS strategy and its result, the first NMEA lines); it runs a GPS test of up to
     100 seconds. `pc-modemd --report` prints the log kept since the daemon started, without the test.
     The kernel side (`cdc_mbim`, `qmi_wwan`, `option`, `qcserial`, `wwan`, `cdc-wdm`) is already built as modules.
+  - **Quirks** (`modem/daemon/ModemQuirks.cpp`, chosen by the modem's USB id and driver, before each MBIM open):
+    the Surface Go 2's LTE modem (Qualcomm Snapdragon X16, USB `045e:09a5`, `cdc_mbim`) does not take the NTB input
+    size cdc_ncm sends while it binds, and answers every MBIM open with a failure. The daemon writes `rx_max` under
+    `/sys/class/net/wwan0/cdc_ncm/` (16383, then 16384, so cdc_ncm sends the size again), as linux-surface's wiki
+    does at boot before ModemManager starts; the reporter's test of the same writes opened the modem (#238).
 - **Displays**: `drm_hwcomposer` opens every DRM card; the internal screen paces SurfaceFlinger on two screens.
-- **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads and wired network cards from waking a sleeping PC; a
-  closed laptop wakes only from the power button or lid. A closed lid keeps a docked laptop awake. A wake alarm
+  Settings > Connected devices > External displays shows the **Mirror built-in display** switch on every tab, the
+  built-in one and each external display (`Settings.Secure.mirror_built_in_display`, global). The display manager
+  switches extend and mirror while the cable stays in; mirrored output keeps the aspect ratio (letterbox) (#242).
+- **Wake-ups**: `rootdir/pc-wakeup.sh` stops touchpads, touch screens, IIO sensors and the sensor hub behind them
+  (light and proximity sensors woke a PC from S3 by themselves), USB devices that are not keyboards and wired network
+  cards from waking a sleeping PC; a closed laptop wakes only from the power button or lid.
+  `setprop persist.vendor.pc.mem_sleep s2idle` (next boot) keeps `s2idle` like the `androidboot.pc.mem_sleep=s2idle`
+  command line does. While the PC sleeps with S3, runtime PM leaves PCI bridges, LPSS, SMBus and the PMC awake
+  (`DeviceTuning`), and a USB controller that sleeps on battery keeps `power/wakeup` `enabled`. A closed lid keeps a docked laptop awake. A wake alarm
   (the lock screen's lock after timeout, a sync) wakes the PC without turning the screen on: the power button's
   `KEY_WAKEUP` after a resume goes out only when something else than the clock woke it (`kernel/patches/0016-*`).
+  The Wacom touch screen of the Lenovo IdeaPad Flex 5 14ARE05 (056A:5218) is reset on resume, since it answered
+  all ones after S3 and touch stayed dead until the next resume (`kernel/patches/0017-*`, #136).
+  A touch screen contact that never gets its release (the same screen, #136) no longer kills touch until the
+  screen is locked: InputDispatcher (our `frameworks/native`) ends the old touch when the next finger goes down,
+  also when it goes down as a second pointer while only gesture monitors (swipe-up) hold the old contact.
+  A firmware that lists S3 but sets the "low power S0" flag made the kernel sleep with `s2idle`, which drained a Lenovo
+  ThinkBook 21DM (i5-1235U) by 4% an hour with the lid closed: `pc-wakeup.sh` now selects `deep` (S3) in
+  `/sys/power/mem_sleep` when the firmware offers it. `androidboot.pc.mem_sleep=s2idle` on the kernel command line keeps
+  `s2idle` for a machine whose S3 does not resume ([#121](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/121)).
 
 ### Tested devices
 
-What people reported on real PCs up to 2026-12-03, with releases up to 20261203-1052. The newest report of
+What people reported on real PCs up to 2026-12-07, with releases up to 20261205-0826. The newest report of
 each device counts.
 
 ✅ works, confirmed on that device | ⚠️ works in part, see the notes | 🔧 a fix was made, not confirmed on that
@@ -631,14 +1163,17 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
 | Dell Inspiron N5110 (i5-2430M, HD 3000 + GT 525M) | ⚠️ | ✅ | · | ❌ | 🔧 | · | · | · | · | ⚠️ | · | · | · | · | [#1](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/1) |
 | Dell Latitude 7490 (i7-8650U, UHD 620) | ✅ | ✅ | ✅ | · | · | ✅ | · | · | · | · | · | ⚠️ | · | · | [#3](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/3), [#4](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/4), [#5](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/5) |
+| Dell Latitude 3380 (i5-7200U, UHD 620, Qualcomm QCA9377 Wi-Fi and Bluetooth) | ✅ | ✅ | · | ✅ | 🔧 | 🔧 | ✅ | ✅ | n/a | ✅ | n/a | ✅ | ✅ | ✅ | [#146](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/146) |
 | Dell Vostro 3420 (i5-1235U, MX550) | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ | 🔧 | · | ✅ | · | ✅ | ✅ | ✅ | [#27](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/27) |
 | Dell Latitude 7420 and 7440 (Snapdragon X20 LTE, DW5829e) | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#94](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/94) |
 | Dell laptop with Cirrus CS8409 audio (Intel 12th gen) | ✅ | ✅ | · | · | · | · | 🔧 | ✅ | · | · | · | · | · | · | [#72](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/72) |
 | Dell XPS 15 9575 2-in-1 (i7-8705G, Radeon RX Vega M GL) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#55](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/55) |
 | HP 255 15.6 G10 (Ryzen 5 7520U, Radeon 610M) | 🔧 | ✅ | · | ❌ | 🔧 | · | · | · | · | · | · | · | · | · | [#12](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/12) |
+| HP 255 G7 (AMD A4-9125, Radeon R3 Stoney Ridge, Realtek RTL8821CE Wi-Fi and Bluetooth) | ✅ | ✅ | · | ⚠️ | ✅ | ❌ | ❌ | ✅ | · | ✅ | · | · | · | · | [#234](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/234) |
 | HP 14s (14s-cf3062tu) | ✅ | ✅ | · | · | · | · | 🔧 | 🔧 | · | ⚠️ | · | · | · | · | [PcDiagnostics#1](https://github.com/mateusseiboth/android_packages_apps_PcDiagnostics/issues/1) |
 | HP Chromebook x360 11 G2 EE (Celeron N4000, UHD 600) | ✅ | ✅ | ✅ | ✅ | · | ✅ | · | ✅ | ✅ | ⚠️ | · | ✅ | ✅ | · | [#84](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/84) |
 | HP Pavilion x360 14-dh0 (UHD 620) | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#80](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/80) |
+| HP EliteDesk 800 G2 TWR desktop (i5-6500, HD 530, Ethernet) | ✅ | ✅ | · | · | · | ✅ | · | · | n/a | · | n/a | · | n/a | · | [#221](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/221) |
 | Lenovo IdeaPad (Ryzen 7 5700U) | ✅ | ✅ | 🔧 | ✅ | ✅ | · | · | ❌ | · | · | · | · | · | · | · |
 | Lenovo E73z (4th gen Core i5) | ✅ | ✅ | · | ✅ | ✅ | · | · | ❌ | · | · | · | · | · | · | [#9](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/9) |
 | Lenovo ThinkPad E15 Gen 4 (Intel) | ✅ | ✅ | · | ❌ | · | · | · | · | · | · | · | · | · | · | [#2](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/2) |
@@ -649,6 +1184,7 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Asus X102B (AMD A4-1200, Radeon HD 8180) | ❌ | · | · | · | · | · | · | · | · | · | · | · | · | · | [#32](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/32) |
 | Chuwi UBook Pro (Celeron N4100) | ✅ | ✅ | · | · | ✅ | · | · | · | · | ⚠️ | · | · | · | · | [#38](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/38) |
 | Chuwi MiniBook X (Intel N150) | ✅ | ✅ | · | ✅ | ✅ | ✅ | ✅ | ⚠️ | ✅ | ⚠️ | ✅ | · | · | · | [#142](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/142) |
+| Lenovo ThinkPad L13 Yoga Gen 1 (i3-10310U, UHD 620) | ✅ | ✅ | · | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | · | [#153](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/153) |
 | Laptops with an Intel Celeron N4020 and an Intel N95 | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#95](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/95) |
 | Desktop, i7-7700K + Radeon RX 5500 XT | ✅ | ✅ | · | · | · | · | · | · | · | · | · | · | · | · | [#11](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/11) |
 | Desktop, Gigabyte A520M K V2 (Ryzen 5 5600G, Radeon Vega, ALC897, RTL8111), two monitors | ✅ | ✅ | ✅ | n/a | n/a | ✅ | ✅ | n/a | n/a | ✅ | n/a | ⚠️ | n/a | · | · |
@@ -656,12 +1192,13 @@ device yet (it may only be in the next ISO) | ❌ does not work | n/a the PC has
 | Fujitsu Arrows Tap Q739 (i5-8365U, UHD 620, Intel AC9560) | ✅ | ✅ | ✅ | ⚠️ | ✅ | · | · | · | ✅ | · | ✅ | · | · | · | [#78](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/78) |
 | Intel tablet with a BOE 1920x1280 panel and a light sensor | ✅ | ✅ | · | · | · | · | · | · | · | · | ✅ | · | · | · | [#93](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/93) |
 | Microsoft Surface Pro 5 | ✅ | ✅ | · | ❌ | · | · | · | · | ⚠️ | ⚠️ | · | · | · | · | [#10](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/10) |
-| Microsoft Surface Pro 7 (i7-1065G7) | ✅ | ✅ | · | ✅ | · | ✅ | ✅ | · | ✅ | ✅ | ⚠️ | ✅ | 🔧 | · | [#28](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/28), [#29](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/29), [#30](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/30), [#31](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/31) |
+| Microsoft Surface Pro 7 (i7-1065G7, 16 GB) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ⚠️ | · | [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#28](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/28), [#29](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/29), [#30](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/30), [#31](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/31), [#36](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/36), [#190](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/190), [#199](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/199) |
+| Microsoft Surface Pro 9 (i7-1265U, Iris Xe, 16 GB) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | [#19](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/19), [#128](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/128), [#129](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/129), [#130](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/130), [#198](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/198) |
 | Microsoft Surface Go 2 | ✅ | ✅ | · | 🔧 | ✅ | 🔧 | · | · | ✅ | ✅ | 🔧 | · | · | · | [#2](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/2), [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#24](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/24) |
 | Microsoft Surface Go 4 (Intel N200) | ✅ | ✅ | 🔧 | ✅ | · | · | 🔧 | ❌ | ⚠️ | ✅ | 🔧 | · | · | ✅ | [#16](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/16), [#17](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/17), [#18](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/18), [#19](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/19), [#20](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/20), [#21](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/21) |
 | Microsoft Surface Laptop Go 2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | · | ✅ | ✅ | ✅ | · | ✅ | ✅ | · | [#48](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/48) |
 | VMware Workstation 16 (3D acceleration on) | ✅ | 🔧 | · | · | · | · | · | · | · | ⚠️ | · | · | · | · | [#7](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/7), [#22](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/22) |
-| QEMU/KVM (`virtio-vga-gl`, OVMF) | ✅ | ✅ | ⚠️ | · | · | · | · | · | · | · | · | · | · | ✅ | · |
+| QEMU/KVM (`virtio-vga-gl`, OVMF) | ✅ | ✅ | ⚠️ | · | · | · | · | · | 🔧 | · | · | · | · | ✅ | · |
 
 Notes:
 
@@ -711,9 +1248,11 @@ Notes:
   Keyboard, 20261130-1450) is there and the setting makes it show. The touch screen (Goodix GXTP7386) and its stylus
   are listed, not reported in use. A Bluetooth keyboard pairs on 20261130-1450
   ([#40](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/40)).
-- **Chuwi MiniBook X**: the touchpad works (a firmware key turns it off and on). Volume Up, Brightness Down and the
-  arrow keys are mapped wrong or not at all. The camera image is rotated 90°
-  counterclockwise. The installer set a rEFInd resolution the firmware refused, so the first boot needed a manual change
+- **Lenovo ThinkPad L13 Yoga Gen 1**: everything the owner tried works on 20261205-0826 ([#153](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/153)).
+- **Chuwi MiniBook X**: the touchpad works (a firmware key turns it off and on), and so do the volume and brightness
+  keys. On 20261205-1908 the arrow keys still followed the screen rotation and the camera image was still turned 90°
+  counterclockwise: the fix (see Built-in keyboard and Webcam orientation above) was not in that image, and is
+  waiting for the next release. The installer set a rEFInd resolution the firmware refused, so the first boot needed a manual change
   ([#142](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/142)).
 - **Laptops with a Celeron N4020 and an N95**: high CPU use while idle, logs asked for; the network manager
   crashed at start on 20261203-0803 (fixed in 20261203-1052). Some Key Mapper text was black in dark mode.
@@ -732,17 +1271,49 @@ Notes:
   light on 20261203-0803.
 - **Surface Pro 5**: touch works, but light touches open the search; the pen was not tested. Wi-Fi turns itself
   off on 20261128-1800, also with a USB adapter. The Type Cover types; dragging with its touchpad does not work.
-- **Surface Pro 7**: on 20261130-0804, touch keeps working after a suspend, the built-in microphone records, the Type
-  Cover counts as a keyboard and the apps no longer crash when the on-screen keyboard opens. The accelerometer works; the
-  screen only rotated after `wm fixed-to-user-rotation disabled`, and the battery percentage only showed after turning
-  its switch off and on (both fixed in 20261130-1450, not confirmed). It has no light sensor. The pen was not reported.
-  Brightness works. After one update GRUB stopped at "kernel is too small" (#36).
+- **Surface Pro 7**: final state on 20261130-0804 (#199, the reporter no longer has the PC; its display had been replaced, which
+  likely explains the ghost contacts in one sensor column). Touch keeps working after a suspend (#28), the built-in microphones record
+  with SOF (`Dmic0 Capture Switch` on, #29), the Type Cover counts as a keyboard and the on-screen keyboard no longer crashes apps (#30),
+  suspend and Wi-Fi/Bluetooth (Marvell) work. The accelerometer works; the screen only rotated after `wm fixed-to-user-rotation disabled`
+  (#18) and the battery percentage only showed after turning its switch off and on (#31), both fixed in 20261130-1450, not confirmed.
+  The camera does not work: the IPU4 (`8086:8a19`) has no driver. With iptsd's defaults the finger dropped out while swiping;
+  `DisableOnPalm = false` with thresholds 16/10 fixed it, now the `surface-pro-7.conf` preset (not tested yet). It has no light
+  sensor. The pen was not reported. After one update GRUB stopped at "kernel is too small" (#36, fixed).
 - **Surface Go 2**: the pen (with hover) and the touchpad work. Wi-Fi was confirmed with the reporter's own fixes,
   and they also made fixes for sound and brightness; the released ones were not confirmed. One kernel panic
   without logs.
 - **Surface Go 4**: touch works, the pen was not reported. The taskbar is missing with the default boot entry and
   shows with the adb debug entry (#21, open). The cameras need a libcamera HAL. The front sensor's "stream stop time
   out" (OV5693 behind an IPU6, also in the Surface Pro 7+ and Pro 8) has a fix in `kernel/patches/0008`, not tested yet.
+- **Surface Pro 9**: tested from 20261203 to 20261207 (#198), installed next to Windows 11, Secure Boot on. Display at 60 and 120 Hz,
+  a USB-C dock monitor, Wi-Fi 6 (AX211), Bluetooth, sound and microphones (ALC274), YouTube, the Signature Keyboard and touchpad,
+  sensors with auto-rotate (#128), s2idle with the ithc inputs excluded (#129) and the pen (pressure, eraser, priority over touch) work. Once, on
+  the first boot of 20261204-1506, `surface_serial_hub` failed with `failed to setup IRQ` and the keyboard, touchpad and battery were
+  missing until a rebind (not seen again). With iptsd's defaults the finger dropped out every few mm; the reporter's config is now the
+  `surface-pro-9.conf` preset (`045E:0C52`, not tested yet). Camera, open: the rear OV13858 delivers real frames, the front OV5693
+  streamed with a "Frame sync error" on every frame and no frame at all with a continuous clock, the IR camera (SMO55F0) has ST's driver now (see below, not tested in a build yet), and there is no camera HAL for the IPU6 (#19,
+  #130). Battery health, temperature and a charge limit are not reported. `Nl80211Native` lists no 6 GHz channels (not tested further).
+- **Surface Pro 9**: its IPU6 loaded, but the camera sensors (front OV5693 as `OVTI5693`, rear OV13858 as
+  `OVTID858`) were not in ipu-bridge's list, so no sensor was connected. `kernel/patches/0020` to `0022` add the
+  ids, the GPIO type 0x08 power rail of its INT3472 and the OV13858's own power-up, after the linux-surface
+  Surface Pro 9 camera change (#130, not tested yet). This only makes the sensors appear as V4L2 subdevices; the
+  cameras still need a libcamera HAL (#19). The rear OV13858 streams cleanly. The front OV5693 streamed with a
+  "Frame sync error" on every frame (only the first line arrived) while its clock lane was gated, and with a
+  continuous clock no frame arrived ("stream stop time out"). The continuous clock is gone again; `0008` now gates
+  the clock lane and keeps the bus in LP-11 between packets (`0x4800` = `0x24`, as ov5640 and the Windows driver's
+  `0x2d`), not tested yet.
+- **Surface Pro 9 IR camera** (#228): the Windows Hello camera is an ST VD55G0 (ACPI `SMO55F0`, I2C `0x60`, one CSI-2
+  lane on port 3, powered by `INT3472:01`), 640x600 mono with near infrared. XCraftTM got it streaming with ST's
+  out-of-tree driver and a patch of his: ACPI match, INT3472's supply names (`avdd`, `dovdd`), the IR emitter on the
+  sensor's GPIO1 (strobe; `V4L2_CID_FLASH_LED_MODE` = Flash turns it on, the `leds` and `led_ctrl` module parameters
+  change the GPIOs and the strobe mode), exposure capped at 60% of the frame while the emitter is on (it switches
+  itself off above about 70%), and RAW10 by default (RAW8 overflows the IPU6 CSI-2 FIFO on every frame).
+  `kernel/patches/0029` adds the sensor to ipu-bridge (one lane, 402 MHz) and `kernel/build_vd55g0.sh` builds
+  `vd55g0.ko` from our fork [mateusseiboth/vd55g0-linux-driver](https://github.com/mateusseiboth/vd55g0-linux-driver)
+  (branch `surface-pro-9`: his patch, plus a probe that waits for ipu-bridge's endpoint, since ueventd can load the
+  sensor driver before the IPU's). ueventd loads it by its ACPI alias. On his Surface with Linux 7.2.15: `Y10`
+  640x600 at 47 fps, no CSI-2 errors, and an evenly lit face in a dark room with the emitter on. Like the other
+  cameras it is a V4L2 device only, with no camera HAL for the IPU6 (#19); it could serve a face unlock later.
 - **Surface Laptop Go 2**: multi-touch, the hotkeys, the lid, sound and the camera work, and the battery lasts well.
   Videos play well in the YouTube app, the browser and from files. In Call of Duty Mobile the touch screen counts as an external
   controller (touch works, its on-screen controls hide), and the game stutters for about a minute when the CPU
@@ -750,14 +1321,41 @@ Notes:
 - **VMware**: the screen stays black up to 20261128-1800. The fixes were checked by their author on a patched ISO,
   with mouse and keyboard, and are in 20261130-0804, which also switches VMMouse to a relative mouse, so the
   `.vmx` needs no change. VirtualBox's VMSVGA uses the same driver (vmwgfx and svga).
+- **Hyper-V** (#202, Generation 1 and 2): `kernel/config.d/hyperv.config` builds in VMBus, the SCSI storage driver
+  (the DVD of a Generation 2 VM is a VMBus SCSI disk, so `pc-init` finds the ISO), the network, keyboard and mouse
+  drivers, the heartbeat/shutdown/time services, the memory balloon, vsock and `hyperv_drm` (the display; the old
+  `hyperv_fb` no longer exists in the kernel). The VM has no GPU and `hyperv_drm` is a plain KMS device without 3D,
+  so it lands on the same software path as safe graphics without any boot option (see [Software
+  graphics](#software-graphics)). Generation 2 also needs Secure Boot off or the "Microsoft UEFI Certificate
+  Authority" template. Up to 20261208-1904 SurfaceFlinger aborted in a loop and the screen stayed black; the fix
+  is not confirmed on Hyper-V yet.
 - **QEMU/KVM**: our own test VM. Video can freeze the screen with virgl. Without KVM, or with a CPU model
-  without SSE4.2, the kernel panics at the start of Android. VirtualBox was not tested.
+  without SSE4.2, the kernel panics at the start of Android. `iso/run_vm.sh --tablet` or
+  `--virtio-tablet` starts it with an absolute pointing device that works as a touch screen (the fix is
+  not confirmed on a device yet).
+- **VirtualBox** (#211): not tested. With 3D acceleration on, VMSVGA uses the same drivers as VMware (vmwgfx and
+  svga). With 3D off it should draw in software ([Software graphics](#software-graphics)), slowly.
 - USB webcams: on a PC with a Radeon (model not given), the preview and photos work on 20261130-0804 with `/dev/video*`
   opened by hand; 20261130-1450 opens it. Recording video in the camera app does not work: the image has no media
   profiles ([#15](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/15)).
 
 To add or correct a device, open an issue with the model, the ISO and the logs (see
 [Logs and panics](#logs-and-panics)).
+
+### Software graphics
+
+A PC or VM without a 3D GPU draws with Mesa's softpipe: safe graphics (`nomodeset`, simpledrm on the
+firmware's framebuffer), Hyper-V (`hyperv_drm`) and VirtualBox without 3D. Nothing chooses this mode; each
+part falls back on its own:
+
+- minigbm allocates dumb buffers on the KMS card when there is no render node, or when the render node cannot
+  render (vmwgfx with 3D off).
+- Mesa's EGL finds no render node it can use and draws with softpipe in every process. softpipe imports the
+  buffers as dma-bufs and draws in them in place (external/mesa3d, `dri_sw` winsys).
+- drm_hwcomposer shows the RGBA client target as it is where the screen takes it (simpledrm with kernel patch
+  0027, virtio-gpu with virgl). A screen that lists only XRGB8888 (`hyperv_drm`, `vboxvideo`), or that refuses
+  the client target (vmwgfx without 3D), gets a CPU copy of each frame with red and blue swapped
+  (`hwc/ClientTargetConverter.cpp`, logcat tag `drmhwc`: "the CPU converts the client target").
 
 ## Battery
 
@@ -807,10 +1405,12 @@ every `power_supply` uevent:
 | Knob | On battery |
 |---|---|
 | `/sys/module/pcie_aspm/parameters/policy` | `powersupersave` (or `powersave`) |
-| `/sys/bus/usb/devices/*/power/control` | `auto`, except HID (keyboards, mice, touchpads) and audio; Bluetooth adapters too, but `on` while a Bluetooth keyboard or mouse is connected (an input device under `uhid`) |
+| `/sys/bus/usb/devices/*/power/control` | `auto`, except HID (mice, touchpads), audio and mass storage (card readers and drives rescan their partitions on resume); Bluetooth adapters too, but `on` while a Bluetooth keyboard or mouse is connected (an input device under `uhid`). A USB keyboard with a wakeup switch (a boot keyboard interface, like the Surface Type Cover's) sleeps too: `power/wakeup` `enabled` (the kernel only suspends an open HID device that may wake the PC, and keyboards wake it anyway), `autosuspend_delay_ms` `3000`, `control` `auto`. That lets the USB controller reach D3, one of the S0ix blockers, and saved about 0.8 W on a Surface Pro 7 (#190). Mice and touchpads alone stay on, so they never wake the PC |
 | `/sys/class/scsi_host/host*/link_power_management_policy` | `med_power_with_dipm` |
 | `/sys/module/snd_hda_intel/parameters/power_save`, `power_save_controller` | `1`, `Y` |
 | `/sys/bus/pci/devices/*/power/control` | `auto` |
+
+On AC and on battery alike, a PCI device no driver is bound to (the Surface Pro 7's IPU4 at `0000:00:05.0` stayed in D0 and blocked S0ix, #190) gets `power/control` `auto` so it goes to D3. Bridges (class `0x06xx`) are left alone. The LPSS (LPIO) functions and the PCIe root ports take the PCI row above on battery. The sensors HAL also writes the accelerometer's `sampling_frequency` (Hz) from the period the listeners asked for: a HID sensor hub otherwise streamed about 120 reports a second, each one an interrupt that kept the package out of its deep states. To check S0ix after a sleep: `/sys/kernel/debug/pmc_core/slp_s0_residency_usec` above 0 and `slp_s0_debug_status` without `No` blockers. The i915 frame buffer compression of that report (the primary plane's pixel format) is a SurfaceFlinger and kernel matter and is not changed here.
 | `/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost` | `0` in the `saving` profile and the `balanced` profile on battery; the value found before the first write in the others (never turned on if it was off). Ideas from the CapivaOS phase 1 policy package shared on Reddit |
 | `/sys/devices/system/cpu/cpuidle/intel_c1_demotion` (intel_idle, CPUs that support it) | same as above: `0` while saving, the value found before the first write otherwise |
 
@@ -849,7 +1449,7 @@ IdeaPad's `conservation_mode` (about 60%).
 | Turbo | `persist.sys.pc.power.turbo` (`1`, `0`; unset leaves the firmware's) | `intel_pstate/no_turbo`, or `cpufreq/boost` (acpi-cpufreq, amd-pstate) |
 | Idle states | `persist.sys.pc.power.cstates` (`all`, `light`, `shallow`) | `cpuN/cpuidle/stateM/disable` for states whose exit latency is over 200 us (`light`) or 2 us (`shallow`) |
 | Power limits | `persist.sys.pc.power.pl1_ac`, `pl1_battery`, `pl2_ac`, `pl2_battery` (watts; `0` is the firmware's) | ASUS `asus-armoury` `ppt_pl1_spl` and `ppt_pl2_sppt`, else Intel RAPL's package `constraint_0` (long term) and `constraint_1` (short term); the value follows the power source |
-| Fan curve | `persist.sys.pc.power.fan_curve` (`auto`, `quiet`, `cool`) | `asus_custom_fan_curve`'s eight points per fan and `pwmN_enable` (`1` ours, `2` the firmware's), again after every profile change |
+| Fan curve | `persist.sys.pc.power.fan_curve` (`auto`, `quiet`, `cool`) | `asus_custom_fan_curve`'s eight points per fan and `pwmN_enable` (`1` ours, `2` the firmware's), again after every profile change. On a MacBook (`applesmc`, #189) the SMC keeps running the fans and only holds them above `fanN_min`: `cool` raises that floor 30% of the way from the firmware's minimum to `fanN_max` (so the fans already turn at idle), `auto` and `quiet` put the firmware's minimum back. The minimum found before the first write is kept in `vendor.pc.power.fan_min_original`, as with the other saved knobs |
 
 Properties the HAL sets for Settings: `vendor.pc.power.turbo`, `.cstates`, `.fan_curve` (`1` when the
 control exists), `vendor.pc.power.pl1` and `.pl2` (`min,max` in watts), `.pl1_firmware` and
@@ -920,8 +1520,10 @@ a hosts file cannot tell the apps apart). Details: packages/apps/PcAdBlock/READM
 
 Off by default. Settings > System > Root access (shown while Developer options are on) turns on `su` for apps; each
 app then needs your approval in a prompt, remembered in the Root manager app, which also lists the apps that asked
-and a log of root use. Turning the switch off refuses every new `su` at once. Our own `su` and root service
-were chosen over KernelSU, which has no support for a non-GKI x86_64 7.x kernel. Details:
+and a log of root use. With the switch off there is no `su` on the device under any name or path a root detector
+checks (the client is `/system_ext/bin/pcroot/pcroot-client`, on no PATH, and a root the person adds is not
+shadowed); turning the switch on mounts it as `/vendor/xbin/su` and turning it off removes it, in every process,
+without a reboot. Our own `su` and root service were chosen over KernelSU, which has no support for a non-GKI x86_64 7.x kernel. Details:
 packages/apps/PcRoot/README.md.
 
 ## Desktop
@@ -940,6 +1542,21 @@ With two or more keyboard languages on, the status bar shows the one in use (EN,
 chips; Ctrl+Space and Ctrl+Shift+Space change it, and so does a click, which lists the languages with the current one
 marked. In the Single bar it sits on the taskbar and the list opens above it.
 
+A window whose app hides the system bars while in use (a video's fullscreen button) fills the screen over the bars.
+A game opens as a normal resizable window with its header: an app of the game category, or one that hides its bars
+within 10 s of its activity showing (at launch or after a relaunch), keeps its window, unless an earlier request of
+that window already filled the screen (`DesktopImmersiveRequestRule`,
+[#240](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/240)). Full screen stays one step away:
+the Immersive option of the header's layout menu, or F11 (the fullscreen key too), which also brings the window
+back. A window capturing the keyboard keeps F11. In full screen the mouse resting at the top edge for half a
+second reveals the bars and the window header (maximize button to leave, close), also with the Single bar, whose
+status bar is at the bottom. The layout menu no longer shows the row of windowing mode icons under Immersive,
+Maximize and Resize (`config_layoutMenuShowsWindowingPill`): they read as the icons of those options.
+For an app that asks for it right at launch (GameActivity or winit games), the request is reported to the desktop only
+after the task's first window has drawn (`Task.fillTaskInfo`, `Task.onFirstWindowDrawn`), so the window is never
+resized before its surface exists. Apps that exited in that gap now start
+([#191](https://github.com/mateusseiboth/android_device_pc_x86_64/issues/191)).
+
 ## Single bar
 
 Settings > System > Single bar (`Settings.Secure` `pc_single_bar`, 0 when unset) puts the PC's two bars
@@ -950,8 +1567,111 @@ and, last, the clock and date. That is a small SystemUI window at the bottom rig
 `taskbar_frame_height`, over the taskbar. The shade (notifications and quick settings) opens anchored at
 the bottom right, and the calendar and media popups open above the bar. Off, nothing changes.
 
+In the Single bar the notifications bell and the status icons are one button (as in Windows 11): a click
+opens the quick settings with the notifications stacked above them in the same column at the bottom right, and a
+click outside or on the button closes both. The bell's unread dot shows on that button. The two bars layout keeps
+the bell and the status icons apart.
+
+Two more options sit next to it in Settings > System:
+
+- **Classic layout** (`pc_classic_bar`, 0 when unset, only with the Single bar): the apps button and the app icons
+  start at the left edge, like Windows 10, and Back, Home and Overview go to the right end, after the status
+  contents. The status window leaves `PcBarSettings.CLASSIC_NAV_RESERVE_DP` free at the right edge for them.
+  With gesture navigation there are no buttons, and the apps button and icons keep their place at the left
+  (the status window goes to the right edge). The start menu (All Apps panel) opens at the left, above the apps
+  button, and the button has its own icon (three dots and a magnifier, `ic_taskbar_all_apps_start`, tinted with the
+  theme, inside its pill with room around it). The app icons are 22 dp with Google's Material look (`PcBar.MaterialTileLook`): a round state layer under the pointer, no tile behind the focused app, and a pill under the icon in the palette's primary color, short for an open app, long for the focused one, grey when minimized. In the notification center the Clear all button works in both bar layouts: on a wide screen
+  the notification stack is never made untouchable when Quick Settings opens with it. A change in the width of the status contents lays the icons out again, it does not recreate the taskbar.
+- **Dock mode** (`pc_bar_dock`, 0 when unset, two bars and Single bar, not the classic layout): the taskbar floats
+  10 dp above the screen edge, centered and as wide as what it holds, and grows or shrinks with every app, status
+  icon or badge. In the Single bar the dock holds the apps, the status area and Back, Home and Overview at its right
+  end, with a line between them; with two bars it holds the apps, then the buttons. The launcher centers the group around the status
+  width SystemUI reports (`pc_status_width_px`) and says where the status area ends (`Settings.System`
+  `pc_dock_status_end_px`); the status window moves there.
+- **Clock before the network icon** (`pc_clock_before_status`, 0 when unset, Single bar and Classic layout): the
+  clock moves to the left of the status icons, so the status area reads clipboard, clock, network, notifications bell.
+  SystemUI follows it live (`PcBarSettings.clockBeforeStatus`). Settings > System > Taskbar > Status area.
+- **Media player on the bar** (`pc_media_chip`, 1 when unset): off hides the media chip and its popup.
+- **Auto hide the bars** (`pc_bar_autohide`, 0 when unset, two bars and Single bar): the taskbar, and the top bar
+  of the two bars layout, hide, and apps (maximized and fullscreen windows too) use the whole screen. Each bar
+  provides no inset (the taskbar reports 0 to `TaskbarInsetsController`, the top bar provides no status bar inset)
+  and `DisplayLayout` leaves them out of the desktop's maximize bounds. While hidden, the bar's window is a
+  4 dp strip at the screen's edge: the pointer reaching it, or a touch on it, shows the bar over the apps,
+  without pushing them. It hides 0.6 s after the pointer leaves, or 4 s after a touch, and stays while a popup,
+  a drag or the app list is open. In the Single bar, SystemUI's status window follows the taskbar through
+  `Settings.System` `pc_bar_revealed`. Same screen as the layout (Settings > System > Taskbar).
+- **Transparency and blur** (`pc_ui_blur`, 1 when unset, #248): the taskbar, the top bar, the shade panels and the
+  app library are frosted, a translucent tone of the wallpaper palette (secondary, `system_accent2_50` at 80% in
+  light, `system_accent2_900` at 76% in dark) with only the screen behind each of them blurred (30 dp): a blur
+  region of the window (`BackgroundBlurDrawable`), never the whole screen, and the panels stay interactive. The
+  lines and pills on a frosted bar are the text color, see through; the bar contents follow the theme. Opening the
+  shade no longer blurs and veils the whole screen on a PC (`isBlurredWallpaperOnShadeSupported` is false, no
+  overlay scrim). Off, everything is opaque as before. It needs `ro.surface_flinger.supports_background_blur=1`
+  (`device.mk`); Reduce blur effects (`disable_window_blurs`), battery saver and the thermal state pause it
+  (`CrossWindowBlurListeners`). SystemUI (`PcBarSettings.glass`, `WindowRootViewBlurRepository`) and the launcher
+  (`Modules.provideWindowBlurState`) follow it live; the taskbar is made again when it changes. Overview and folders
+  follow the launcher's blur state too.
+- **Swipe down from the top edge** (touch, #243): with the Single bar and the classic layout there is no status bar on
+  top; the launcher forwards a swipe that starts at the top edge to SystemUI, which opens the notifications from
+  the start side and Quick Settings from the end side (`config_invocationGestureSplitRatio`, as the two bars' status
+  bar). `LauncherProxyService` moves the gesture up to the top edge and sets the expansion intent from its x.
+
+**Look of the bars.** Frosted with Transparency and blur (above), else solid surfaces in the theme's colors (light or
+dark with the system). The Single bar floats 10 dp above the bottom edge, 10 dp from the sides, 56 dp tall with 16 dp corners and a
+short shadow: Back, Home and Overview in one pill at the left; the Start button (`ic_taskbar_all_apps_start`, a 22 dp
+glyph on a rounded pill that takes the palette's accent container while the app list is open) and the apps at the center (30 dp icons in 46 dp buttons, the 3 buttons too, all on one center line:
+an open app has a short grey mark, the focused one a tile and a long mark in the accent color); the status icons in a
+pill, the time over the date and the notifications button with a count badge at the right. With two bars the top bar
+is solid, its items where they were (the status icons in a pill), and the taskbar (52 dp, edge to edge) has the apps
+at the center and the buttons at the right. The classic layout is 50 dp, edge to edge.
+
+Changing the layout restarts SystemUI, and the window manager removes the desks (root tasks of the shell) with the
+process. Before it ends, SystemUI moves the open windows out of the desks (`PcSingleBarRestartStartable`), and the
+new shell puts them back on its desk (`DesktopTasksController.adoptParkedDesktopTasks`): the apps stay open and the
+taskbar brings them up with one click. The sizes and colors live in
+Launcher3's `taskbar/pc/PcBar.kt` and SystemUI's `desktop/PcBarSettings.kt` and `PcBarColors.kt`; the taskbar
+reserves the bar and its gap (`DisplayLayout` uses the same height for the desktop's maximize bounds).
+
 SystemUI and the taskbar read the setting when they start. On a change SystemUI ends its process (the
 system starts it again) and the taskbar is recreated, so the switch is live after a moment.
+
+The notifications in that panel never fade out as the quick settings expand: in the shade's dual mode AOSP fades
+them on a narrow screen, where the quick settings cover them, but on a wide screen (smallest width 600 dp or more)
+both are shown at once and the fade left an empty card (#182, frameworks/base `SharedNotificationContainerViewModel`).
+
+**Pointer style and the Trash icon** (#165). Settings > System > Touchpad & mouse > Mouse > **Pointer style**
+(`Settings.Secure` `pc_pointer_style`, 0 when unset): 0 default (black), 1 default white, 2 with tail (the arrow
+with a tail, as on Googlebook), 3 with tail white. It is the framework's vector pointer set
+(`enable_vector_cursor_a11y_settings`, on in this tree): `InputSettingsObserver` hands the value to
+`PointerIconCache`, which loads the pointers with the white colors (`PointerIconVectorStylePcWhite`: white fill,
+black outline, only while the accessibility fill and stroke colors are the defaults, so the colors the person
+chose there still win) and the arrow of `pointer_arrow_tailed_vector_icon` (`VectorPointerTailed`; the hand, text,
+resize and the other pointers keep their shapes and take the white colors), then asks the input reader to reload
+them: the change is live. Linux apps of the Terminal show the same pointer: PcWayland offers `wp_cursor_shape_v1`
+and shows Android's pointer of the shape the app asks for (GTK 4 and Qt 6 use it); an app that draws its own
+cursor image (GTK 3 and older) still shows that image. The desktop's Trash icon (the Files app's `ic_trash`) is a
+light gray symbolic trash can with no background, like the minimal folder icons.
+
+Settings > System > Status bar (LineageParts) hides the options the desktop bars ignore: clock position, the
+clock's auto hide, quick pulldown, the brightness slider's show and position, and the network traffic position
+(`patches/packages/apps/LineageParts`).
+
+**System font.** Settings > Display > **Font** sets the font of the system UI and the apps: Default (Roboto in
+apps, Google Sans Flex in the bars), Roboto, Google Sans Flex, Roboto Flex, Source Sans Pro, Noto Serif, Lato,
+Rubik and Comfortaa (OFL; Lato and Rubik come from `external/google-fonts`, Comfortaa is `fonts/Comfortaa-VariableFont_wght.ttf`, both added by `device.mk`), or **Add font**, a TTF or
+OTF file the person picks. It goes through the platform's updatable fonts (`FontManager.updateFontFamily`): the
+chosen family replaces the named families `sans-serif` (the apps' default) and `google-sans*` / `variable-*`
+(SystemUI's text). A variable font gets weights 100 to 900, and italics from its `ital` or `slnt` axis; a static
+file is one style and the others are synthesized. Our frameworks/base `FontManagerService` takes font files
+without a signature from the system uid (Settings) only, lets a named family point at a preinstalled font by
+PostScript name, and drops a family's update for the PostScript name `pc.reset-named-family` (Default). Files not
+in the system's font map (Lato, Rubik, Comfortaa, added fonts) are copied to `/data/fonts`, sealed with fs-verity
+when `/data` has it (the installer's `data.img` does). A `userdata/` folder on ext4 without the `verity` feature
+and the live ISO (RAM) have none: the fonts of the system uid are kept there without it, and only they. New apps start with the new font;
+SystemUI restarts itself (`Settings.Global` `pc_system_font`, `PcSingleBarRestartStartable`), Settings restarts
+the home app, and apps already open change when they are opened again. Only an admin user changes it; it is
+the device's, for every user. `adb shell cmd font clear` removes every font update (Settings keeps showing the last
+choice until another one is picked).
 
 ## To do
 
@@ -967,13 +1687,13 @@ Not started, in rough order:
 
 | Path | What |
 |---|---|
-| `kernel/` | kernel config fragments, our kernel patches (`patches/`), `kconfig.py` (merge/check against android-base.config), build and firmware scripts |
+| `kernel/` | kernel config fragments, our kernel patches (`patches/`, and `patches-on-surface/` for files the linux-surface series adds), `kconfig.py` (merge/check against android-base.config), build and firmware scripts |
 | `initrd/` | `pc_init.c`, the initrd's `/init` |
 | `iso/` | `build_iso.py`: live ISO (BIOS and UEFI with Secure Boot); also builds the installed system's GRUB (`grubx64.efi`, and `grub-pc/` for BIOS) |
 | `secureboot/` | `make_keys.sh` (your key pair), `fetch_shim.sh` (Fedora's shim), `secureboot.py` (key and shim lookup, SBAT, layout), `sb_boot_test.py` (QEMU check) |
-| `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver (Intel: anv Gen9+, hasvk Gen7/8, none Gen6-) |
+| `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver (Intel: anv Gen9+, hasvk Gen7/8, none Gen6-; NVIDIA: NVK from Turing, none before) |
 | `gbm_mesa_wrapper/` | builds minigbm's wrapper around Mesa's GBM |
-| `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
+| `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-gpu-power`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
 | `terminal/` | KVM detection (`pc-hypervisor.sh`) and default permissions for the AVF terminal |
 | `sensors/`, `lights/` | the sensors HAL (IIO accelerometer, gyroscope, magnetometer, rotation vector and light sensor) and the backlight HAL |
 | `codec2/` | hardware video: `bridge/` (cros-codecs' VA-API decoders behind a C interface), `encoder/` (H.264 on libva) and `service/`, the Codec2 HAL on top of both. `pc_vadec_try` and `pc_vaenc_try` try a driver without it |
@@ -985,10 +1705,12 @@ Not started, in rough order:
 | `power/` | `android.hardware.power-service.pc`, the Power HAL (profiles, battery tuning, charge limit) |
 | `modem/` | `pc-modemd` (the WWAN modem's daemon: MBIM data session, GNSS strategies), `android.hardware.gnss-service.pc` (the GNSS HAL) and `PcModem` (the app that gives Android the modem's network) |
 | `kernel/build_wl.sh` | builds Broadcom's `wl` against the kernel and installs it, signed, with the in-tree modules |
+| `kernel/build_facetimehd.sh` | clones patjak's `facetimehd` at a pinned commit, builds it against the kernel and installs it, signed, with the in-tree modules |
+| `kernel/build_vd55g0.sh` | clones ST's `vd55g0` driver (the Surface Pro 9 IR camera) from our fork at a pinned commit, builds it against the kernel and installs it, signed, with the in-tree modules |
 | `audio/`, `wifi/`, `camera/` | HAL configuration; `wifi/pc-radios.sh` turns Wi-Fi back on when a laptop's Wi-Fi key lifts the radio's hardware block (Android does not follow rfkill) |
 | `sepolicy/` | vendor policy, and system_ext policy in `sepolicy/public` and `sepolicy/private` (SELinux is permissive while it is completed) |
 
-Tests: `python3 -m unittest` in `kernel/`, `initrd/`, `iso/`, `secureboot/`, `vulkan/`, `terminal/`, `bootlog/`, `rootdir/` and `addons/`, and `test_local_manifest.py` at the root; `secureboot/sb_boot_test.py` boots an ISO in QEMU.
+Tests: `python3 -m unittest` in `kernel/`, `initrd/`, `iso/`, `secureboot/`, `vulkan/`, `terminal/`, `bootlog/`, `touch/`, `rootdir/` and `addons/`, and `test_local_manifest.py` at the root; `secureboot/sb_boot_test.py` boots an ISO in QEMU.
 
 ## Trying it in a VM
 
@@ -1002,12 +1724,18 @@ device/pc/pc_x86_64/iso/run_vm.sh                 # live, nothing kept
 device/pc/pc_x86_64/iso/run_vm.sh --disk          # plus a 64 GB SATA disk (out/vm/disk.qcow2: GPT, EFI partition, ext4)
 device/pc/pc_x86_64/iso/run_vm.sh --disk --no-iso # the installed system
 device/pc/pc_x86_64/iso/run_vm.sh --res 1366x768 --bios
+device/pc/pc_x86_64/iso/run_vm.sh --tablet        # QEMU usb-tablet: absolute coordinates, as a touch screen
+device/pc/pc_x86_64/iso/run_vm.sh --virtio-tablet # virtio-tablet-pci: absolute coordinates, as a touch screen
 ```
 
-The mouse is relative (`usb-mouse`): Android has no class for absolute pointers without
-`BTN_TOUCH`, so QEMU's tablet does nothing; VMware's VMMouse is the same kind of device, and
-`pc-drivers.sh` switches it back to plain PS/2 at boot, so VMware hands over a relative mouse with the
-VM's default settings (click into the window to capture it, Ctrl+Alt releases it). On VMware,
+The mouse is relative (`usb-mouse`) unless `--tablet` or `--virtio-tablet` starts QEMU with its
+absolute pointing device instead. Both tablets are touch screens here (`touch/idc/QEMU_Tablet.idc`,
+`patches/frameworks/native`): a click is a touch down at the pointer's absolute position, a drag moves
+it, and a release lifts it. Android draws no cursor for a touch screen, so these two options pass
+`show-cursor=on` to QEMU's display; without it a tablet is blind clicking (QEMU 10 dropped the old
+`-show-cursor` option, use the display suboption). VMware's VMMouse is the same kind of absolute device without
+`BTN_TOUCH`; `pc-drivers.sh` switches it back to plain PS/2 at boot, so VMware hands over a relative
+mouse with the VM's default settings (click into the window to capture it, Ctrl+Alt releases it). On VMware,
 turn on "Accelerate 3D graphics": vmwgfx and Mesa's svga driver show the desktop with the RGBA
 fixes in `kernel/patches/0004`, `0005` and `patches/external/mesa3d/0002`. VirtualBox needs VMSVGA with 3D acceleration. QEMU's virtio-gpu does not come back from suspend:
 the VM has no S3/S4, and Android keeps the screen on when it finds the CPU's hypervisor flag.
@@ -1022,6 +1750,41 @@ from the Android 17 emulator image (`system-images;android-37.0;google_apis;x86_
 `TARGET_NATIVE_BRIDGE_ABI := arm64-v8a` when the translation is there, which adds `arm64-v8a` after `x86_64`
 in the `ro.product.cpu.abilist*` properties. ARM executables run through binfmt_misc
 (`CONFIG_BINFMT_MISC=y`). Never publish these folders.
+
+**32-bit ARM apps** (`armeabi-v7a`, `armeabi`) run through Intel Houdini 14 (`14.0.0_y.GoogleGame_com1.3`, the
+build of Google Play Games for PC), taken from the `14.0` folder of
+[SGNight/Arm-NativeBridge](https://github.com/SGNight/Arm-NativeBridge) (commit `01df305`), which took it from
+supremegamers' `vendor_intel_proprietary_houdini` (`hpe-14`). Only its 32-bit half is used; arm64 stays on
+libndk_translation. The local `vendor/pc-ndk-local/houdini/houdini.mk`, included by `ndk_translation.mk`,
+installs the stock `libhoudini.so` as `/system/lib/libndk_translation.so` (one bridge name serves both
+zygotes), its guest libraries in `/system/lib/arm`, and its runner as the interpreter of the `arm_exe`/`arm_dyn`
+binfmt_misc handlers; it sets `ro.dalvik.vm.isa.arm=x86` and `ndk_translation.mk` adds `armeabi-v7a,armeabi`
+after the native ABIs. Houdini dlopens its x86 helper `/system/lib/arm/libtcb.so` by full path, so
+`patches/system/linkerconfig` permits `/system/${LIB}/arm` in the system namespace (the same source builds
+the `linkerconfig` of the runtime APEX that init runs). The build stops when a Houdini file is missing, so
+an image never announces the 32-bit ARM ABIs without the bridge behind them. Houdini is Intel's proprietary
+binary; its source repository ships it without a license file or redistribution terms, so it is never put in
+git and stays in the local-only folder, like libndk_translation.
+
+**Old apps** that target an SDK below 24 install only after the user turns on **Settings > System > Install
+old apps** (off by default). The switch writes `Settings.Global` `pc_allow_old_apps` (Settings `pc`,
+`PcAllowOldAppsPreferenceController` in `BootLogPreferenceController.kt`), and the package manager (`InstallPackageHelper`, frameworks/base `pc`)
+reads it at each install and then skips the low target SDK block, as
+`adb install --bypass-low-target-sdk-block` does. It stays off by default because Android blocks those apps
+on purpose: they escape the newer permission and privacy rules. Some old 32-bit ARM apps are only available
+that way: the Eloquence TTS engine (targetSdk 19) failed with `INSTALL_FAILED_DEPRECATED_SDK_VERSION` (#208).
+From adb: `adb shell settings put global pc_allow_old_apps 1`.
+
+The same switch lets **32-bit ARM libraries with text relocations** (`TEXTREL`) load. Houdini's ARM linker
+asks the host linker for the app's target SDK and refuses them from 23 on (`has text relocations`), which
+stopped a copy of Eloquence repackaged to targetSdk 30. With the switch on, `ProcessList` (frameworks/base
+`pc`) gives each 32-bit ARM app that targets 23 or later the `Zygote.ALLOW_TEXT_RELOCATIONS` runtime flag
+(logged as `ARM libraries with text relocations allowed`); the zygote child then tells the linker target
+SDK 22 (`android_set_application_target_sdk_version`) before the native bridge starts and again after
+`RuntimeInit` sets the real target. ART keeps the app's real target SDK, so hidden API and compatibility
+rules do not change, and x86, x86_64 and arm64 processes never get the flag. The setting is read when the
+app starts: force stop a running app after turning it on. Under an enforcing SELinux policy an app that
+targets 29 or later has no `execmod`, which text relocations may need; the policy is permissive for now.
 
 ## Google services
 
@@ -1048,8 +1811,51 @@ device/pc/pc_x86_64/addons/make_addon.py none -o no-google.zip                  
 device/pc/pc_x86_64/addons/make_addon.py google --from DIR -o google-apps.zip   # Google's apps
 ```
 
+Every edition declares `com.google.desktop.gms` (`rootdir/pc-desktop-gms.xml`), the feature a Googlebook declares
+and Google's desktop apps require: with it the Play Store (or the Aurora Store on microG) offers and updates the
+desktop Chrome instead of the phone one. The Google apps edition browses with that Chrome, taken from the Googlebook
+image like the other Google apps, and leaves our Chromium out.
+It also takes Google's desktop Camera (`com.google.android.desktop.camera`, `AL_Camera.apk`) from that image and leaves
+Aperture out (#204); the microG edition keeps Aperture. Aperture does not rebind the camera for a preference change that
+arrives before its first camera configuration (`patches/packages/apps/Aperture`).
+The Googlebook's other own apps replace ours there too (#204, `GOOGLEBOOK_APPS` in `addons/make_addon.py`): Text
+for PcTextEditor, Calculator for ExactCalculator, Clock for DeskClock, Calendar for Etar, Photos for Glimpse, and
+Viewer (`com.google.android.desktop.backpack.client`) for PcViewer and Camelot; the framework overlays of Glimpse
+and Aperture go with their apps. The microG edition keeps the open apps.
+
+Android never asks which app to use there. Calendar, calculator, clock and gallery have one app each. For files,
+the Googlebook's `preferred-apps/google-desktop.xml` makes Viewer the default for images, video, audio and PDF and
+Text for text files; `editions/preferred-apps-pc-google.xml` (installed in every edition as
+`/product/etc/preferred-apps/pc-google-apps.xml`, it sets nothing where Google's apps are missing) adds Viewer for
+editing images and Calendar for calendar files. Android applies these files only when a person is set up:
+`PcPreferredApps` (`editions/PcPreferredApps`, platform signed) applies them at the first start after an update
+that changes them, for the people set up before, and only where Android would otherwise ask, so a choice a person
+made stays.
+
+The share sheet's image editor and the file manager's quick viewer depend on the edition: two pairs of overlays in
+`/system/overlay` (`editions/PcViewer*Overlay` and `editions/PcGoogleViewer*Overlay`) are switched by
+`/system/overlay/config/config.xml`. The build installs `editions/overlay-config.xml` (PcViewer on); the Google
+apps edition puts `editions/overlay-config-google.xml` in its place (`EDITION_FILES` in `addons/make_addon.py`),
+which turns Google's Viewer on. Every overlay a config names must be in `/system/overlay`, or zygote stops the
+boot, and an overlay added there later is off unless a config names it. Launcher3's default workspaces have the
+clock widget twice in the same place, Google's Clock and AOSP's: only the installed one is added.
+
+**Default desktop (#195).** `default_workspace_desktop.xml` also lays out a new desktop: two columns at the top
+left (store, browser, Files, Settings, Gallery, Calendar), the clock and date widget at the top right and the
+Trash at the bottom right. Each entry is resolved on the device, so the one file serves both editions: the
+Play Store or F-Droid, Chrome or our Chromium, Photos or our Gallery, Google's Clock or AOSP's. It is read only
+when a desktop is created (a new user or after a reset); a desktop that exists is never touched. No weather or
+search bar widget ships in either edition, so those two are not part of it.
+
 `DIR` holds `product/` and `system_ext/` of an Android 17 x86_64 Google image you own. Google's apps
 may not be redistributed: keep that zip to yourself.
+
+**Chrome's native services (#196).** Chrome 150 declares isolated services with `android:nativeService`
+(`NativeOnlySandboxedProcessService0/1`) that Android 17 starts in the native zygote (`zygote_next`, which
+turns `persist.zygote.zygote_next.start_on_boot` on by itself at the first use). On these systems the
+renderers exited at once and the browser closed after about 5 seconds. `ActiveServices` now refuses native
+services, so Chrome binds its regular sandboxed services. `persist.pc.native_services=true` turns them back on.
+If an older build is stuck: `setprop persist.zygote.zygote_next.start_on_boot false` and reboot.
 
 ## Default browser
 
@@ -1092,6 +1898,27 @@ What people lose and gain compared with Jelly: no automatic browser updates betw
 keys), a larger image. They gain a full Chromium engine with extensions, WebRTC and a desktop interface.
 DRM video goes through the system's MediaDrm, so it works only on builds that have Widevine (the
 local-only `vendor/gbos-local`); H.264/AAC go through the system's MediaCodec.
+
+## Screen reader and speech engine
+
+The microG edition ships **BackTalk** (`fyi.quin.backtalk`, a TalkBack fork, Apache License 2.0,
+[trypsynth/backtalk](https://github.com/trypsynth/backtalk)) as the screen reader and **eSpeak NG**
+(`com.reecedunn.espeak`, GPL-3.0, [espeak-ng](https://github.com/espeak-ng/espeak-ng)) as the speech engine (#254).
+Both are in `/product/app` (`PcBackTalk`, `PcEspeak`) and keep their upstream signatures. Their x86_64 code runs natively
+(BackTalk and eSpeak NG both carry `x86_64`), so they need no ARM translation.
+
+- **Ctrl+Alt+Z** starts BackTalk: `PcBackTalkFrameworkOverlay` (`editions/`) sets `config_defaultAccessibilityService` to
+  `fyi.quin.backtalk/com.google.android.marvin.talkback.TalkBackService`. It is only the shortcut target: BackTalk stays
+  off until the person uses the shortcut or turns it on in Settings > Accessibility.
+- eSpeak NG is the default voice: with no `tts_default_synth` set Android takes the highest ranked engine of the system
+  image, and eSpeak NG is the only one in the microG edition. A choice in Settings > Accessibility > Text-to-speech wins.
+- The Google apps edition hides both (`GAPPS_HIDDEN` in `addons/make_addon.py`), leaves the overlay off
+  (`editions/overlay-config-google.xml`) and keeps TalkBack and Google's voice from the Googlebook image (#156).
+- The APKs are never in git. `a11y/fetch_a11y.sh` downloads the pinned releases (size and sha256 in the script) into the
+  local `vendor/pc-a11y-local` with a generated `Android.bp`; `a11y/a11y.mk` (inherited by `device.mk`) adds the
+  apps only when that folder exists. Run it before the build; it is idempotent and offline once the files verify.
+  BackTalk's `dev` release is a rolling tag, so the pin must be updated when upstream replaces it.
+- Notices: `a11y/NOTICE.md`. eSpeak NG is GPL-3.0: its source is at the espeak-ng link above (tag 1.52.0).
 
 ## Writing the stick
 
@@ -1147,6 +1974,9 @@ license (see Credits).
 - [BlissOS](https://blissos.org) ([GitHub](https://github.com/BlissOS)) and the [Android-Generic Project](https://github.com/android-generic): the approach to running Android on PCs that this project follows.
   - `camera/external_camera_config.xml` comes from BlissOS's [device/generic/common](https://github.com/BlissOS/device_generic_common).
   - The [minigbm](https://github.com/mateusseiboth/android_external_minigbm) and [aospext](https://github.com/mateusseiboth/android_glodroid_aospext) forks come from android-generic.
+- [facetimehd](https://github.com/patjak/facetimehd) by Patrik Jakobsson and contributors (GPL-2.0): the FaceTime HD camera driver, built by `kernel/build_facetimehd.sh`; [facetimehd-firmware](https://github.com/patjak/facetimehd-firmware): where the offsets and checksums of Apple's firmware and sensor files in `rootdir/pc-facetimehd-firmware.sh` come from. The firmware is Apple's and is downloaded from Apple, never shipped.
+- [vd55g0-linux-driver](https://github.com/STMicroelectronics/vd55g0-linux-driver) by STMicroelectronics (GPL-2.0): the VD55G0 sensor driver of the Surface Pro 9 IR camera, built by `kernel/build_vd55g0.sh` from our fork; its Surface support (ACPI, supplies, IR emitter, RAW10) is XCraftTM's patch from #228.
+- [BackTalk](https://github.com/trypsynth/backtalk) (Apache-2.0): the screen reader of the microG edition, and [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0) for Android: its speech engine. Both APKs are upstream's, fetched by `a11y/fetch_a11y.sh`, not changed.
 - [Android-x86](https://www.android-x86.org): the original Android-on-PC work, including installing into a folder and booting through GRUB.
 - [GloDroid](https://github.com/GloDroid): aospext (Mesa built inside the Android build) and minigbm's gbm_mesa backend.
 - The [Android Virtualization Framework](https://source.android.com/docs/core/virtualization) and [crosvm](https://crosvm.dev): the Linux terminal and its VM.
@@ -1164,6 +1994,8 @@ license (see Credits).
 - [linux-surface](https://github.com/linux-surface/linux-surface): the Microsoft Surface kernel patches (touch screens, Wi-Fi quirks, Surface Aggregator and more), applied from our fork [mateusseiboth/linux-surface](https://github.com/mateusseiboth/linux-surface).
   - [iptsd](https://github.com/linux-surface/iptsd): the touch screen and pen daemon (all its touch processing), built for Android from our fork [mateusseiboth/iptsd](https://github.com/mateusseiboth/iptsd), whose port is by Mateus Seiboth (me).
 - [broadcom-wl-linux-mainline](https://github.com/joanbm/broadcom-wl-linux-mainline) by joanbm: the patches that keep Broadcom's `wl` (broadcom-sta, 6.30.223.271) building on current kernels, used from our fork [mateusseiboth/broadcom-wl-linux-mainline](https://github.com/mateusseiboth/broadcom-wl-linux-mainline) (the PCI ids and `wlan0`). The driver and its binary are Broadcom's, under Broadcom's license.
+- [SamsungGalaxyBook12](https://github.com/Teetoow/SamsungGalaxyBook12) by Teetoow (Aurelien Croc, AP2C, GPL-2.0): the OLED brightness tool and the ALC298 amplifier sequence of the Samsung Galaxy Book 12, used from our fork [mateusseiboth/SamsungGalaxyBook12](https://github.com/mateusseiboth/SamsungGalaxyBook12) (the brightness tool, built for Android) and ported to a kernel fixup (`kernel/patches/0026`); the sequence was worked out in [Launchpad bug 1851518](https://bugs.launchpad.net/ubuntu/+source/alsa-driver/+bug/1851518).
+- [Arm-NativeBridge](https://github.com/SGNight/Arm-NativeBridge) by SGNight: the Intel Houdini 14 files for 32-bit ARM apps (from supremegamers' `vendor_intel_proprietary_houdini`). Houdini is Intel's proprietary binary, kept out of git.
 - [Mesa](https://mesa3d.org), [minigbm](https://chromium.googlesource.com/chromiumos/platform/minigbm) (ChromiumOS), [drm_hwcomposer](https://gitlab.freedesktop.org/drm/hwcomposer), [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware), the [Linux kernel](https://kernel.org) and [Fedora](https://fedoraproject.org)'s kernel configuration, used as the base of `kernel/fedora-7.2.config`.
 
 Thanks to everyone behind these projects. Files taken from them keep their original licenses and copyright notices.

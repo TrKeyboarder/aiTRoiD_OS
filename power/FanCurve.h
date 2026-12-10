@@ -1,5 +1,5 @@
-// Fan curves of laptops whose firmware takes one (asus-wmi's asus_custom_fan_curve): the firmware's
-// automatic curve or one of ours, as Settings chooses (persist.sys.pc.power.fan_curve).
+// Fan curves of laptops whose firmware takes one (asus-wmi's asus_custom_fan_curve) and MacBooks
+// (applesmc, where cool raises the fans' minimum speed): the firmware's automatic curve or one of ours, as Settings chooses (persist.sys.pc.power.fan_curve).
 #pragma once
 
 #include <string>

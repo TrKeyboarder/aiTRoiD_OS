@@ -17,13 +17,17 @@ constexpr char kPciDevices[] = "/sys/bus/pci/devices";
 constexpr char kUsbDevices[] = "/sys/bus/usb/devices";
 constexpr char kScsiHosts[] = "/sys/class/scsi_host";
 
-constexpr char kInputDevices[] = "/sys/class/input";
-
-// USB classes that stay awake: HID (keyboards, mice, touchpads) would lag on the first move after
-// a pause; audio (headsets) clicks and drops the start of a sound.
-constexpr std::array<const char*, 2> kAwakeUsbClasses = {"01", "03"};
-// Wireless controllers: the Bluetooth adapters.
-constexpr std::array<const char*, 1> kBluetoothUsbClasses = {"e0"};
+// USB classes that stay awake: audio (headsets) clicks and drops the start of a sound; mass storage
+// (card readers, drives) rescans its partitions on resume (the Surface Pro 7's card reader did, #190);
+// wireless controllers (class e0, the Bluetooth adapters): an Intel 7260 asleep with a speaker connected
+// answered the next connect with page timeouts and lost the link at the first sound (#167).
+constexpr std::array<const char*, 3> kAwakeUsbClasses = {"01", "08", "e0"};
+// HID (keyboards, mice, touchpads) would lag on the first move after a pause, so it stays awake too,
+// except the keyboards below.
+constexpr std::array<const char*, 1> kHidUsbClasses = {"03"};
+// A keyboard sleeps after this long without a key, in milliseconds. Long enough that typing never
+// meets a sleeping device, short enough for the USB controller to reach D3 before the PC sleeps.
+constexpr char kKeyboardAutosuspendMs[] = "3000";
 
 template <size_t N>
 bool isOneOf(const std::string& usbClass, const std::array<const char*, N>& classes) {
@@ -50,13 +54,17 @@ bool hasClass(const std::string& device, const std::vector<std::string>& entries
     return false;
 }
 
-// Android's Bluetooth HID host makes its keyboards and mice through uhid: an input device under
-// /devices/virtual/misc/uhid/ is a Bluetooth one.
-bool hasBluetoothInput() {
-    for (const std::string& input : listDir(kInputDevices)) {
-        char target[PATH_MAX] = {};
-        const std::string link = std::string(kInputDevices) + "/" + input;
-        if (realpath(link.c_str(), target) && strstr(target, "/uhid/")) return true;
+// Whether the device has a boot keyboard interface (HID class, subclass 1, protocol 1). A Type Cover
+// has one next to its touchpad. Mice and touchpads alone do not count: they would then wake the PC.
+bool hasKeyboardInterface(const std::string& device, const std::vector<std::string>& entries) {
+    const std::string prefix = device + ":";
+    for (const std::string& entry : entries) {
+        if (entry.rfind(prefix, 0) != 0) continue;
+        const std::string path = std::string(kUsbDevices) + "/" + entry;
+        if (readValue(path + "/bInterfaceClass") == "03" &&
+            readValue(path + "/bInterfaceProtocol") == "01") {
+            return true;
+        }
     }
     return false;
 }
@@ -98,29 +106,92 @@ void DeviceTuning::addSataHosts(std::vector<Knob>& knobs) {
     }
 }
 
-// Every PCI device, GPUs and USB controllers included: a driver without runtime PM support just
+// PCI classes that keep running while the PC sleeps with S3 (pc-wakeup.sh selects it when the firmware
+// offers it): S3 needs no device in D3, and what sleeps at runtime only risks the wake path. The bridges
+// carry every device behind them, the power button's and keyboard's path included (a PC whose bridges
+// slept stopped waking from the power button after a while); the signal processing controllers (class
+// 0x1180, the LPSS I2C and SPI hosts) are what ACPI methods reach the embedded controller's neighbours
+// through (a Galaxy Book 12 kept "charging" without charging after a replug); the SMBus host and the PMC
+// (0x0c05, 0x0580) are of the same kind. With s2idle every one of them goes to D3: S0ix needs it.
+static constexpr std::array<const char*, 4> kAwakePciClasses = {"0x06", "0x1180", "0x0c05", "0x0580"};
+// A USB controller that sleeps must still be able to wake the PC for the keyboard behind it.
+static constexpr char kUsbControllerClass[] = "0x0c03";
+// Storage controllers (SATA/AHCI 0x0106, NVMe 0x0108, RAID, SCSI) never sleep and never get ASPM: the
+// system image is mapped from the disk behind one, and a drive that leaves the bus mid-run kills init
+// with SIGBUS (the MacBook Air 7,2 with an Apple SSD, #184). A disk that sleeps is not worth that.
+static constexpr char kStorageControllerClass[] = "0x01";
+
+static bool isSleepingWithS3() {
+    return readValue("/sys/power/mem_sleep").find("[deep]") != std::string::npos;
+}
+
+static bool isAwakePciClass(const std::string& pciClass) {
+    for (const char* each : kAwakePciClasses) {
+        if (pciClass.rfind(each, 0) == 0) return true;
+    }
+    return false;
+}
+
+// Every other PCI device, GPUs and USB controllers included: a driver without runtime PM support just
 // ignores auto. If a machine loses USB devices on battery, the USB controllers (class 0x0c03) are
 // the first ones to leave out here.
 void DeviceTuning::addPciDevices(std::vector<Knob>& knobs) {
     for (const std::string& device : listDir(kPciDevices)) {
-        knobs.push_back({std::string(kPciDevices) + "/" + device + "/power/control", {"auto"}, "on"});
+        const std::string base = std::string(kPciDevices) + "/" + device;
+        const std::string pciClass = readValue(base + "/class");
+        if (isSleepingWithS3() && isAwakePciClass(pciClass)) continue;
+        if (pciClass.rfind(kStorageControllerClass, 0) == 0) {
+            // Last in the list, so it wins over the global policy written first.
+            knobs.push_back({base + "/link/l1_aspm", {"0"}, "1"});
+            continue;
+        }
+        knobs.push_back({base + "/power/control", {"auto"}, "on"});
+        if (pciClass.rfind(kUsbControllerClass, 0) == 0) {
+            knobs.push_back({base + "/power/wakeup", {"enabled"}, "enabled"});
+        }
     }
 }
 
-// A Bluetooth adapter sleeps on battery while no Bluetooth keyboard or mouse is connected, and
-// wakes up when one connects (an input uevent runs this again): it would make them lag.
 void DeviceTuning::addUsbDevices(std::vector<Knob>& knobs) {
     const std::vector<std::string> entries = listDir(kUsbDevices);
-    const std::string bluetoothOnBattery = hasBluetoothInput() ? "on" : "auto";
     for (const std::string& entry : entries) {
         // Interfaces ("1-2:1.0") have no power control of their own.
         if (entry.find(':') != std::string::npos || hasClass(entry, entries, kAwakeUsbClasses)) {
             continue;
         }
-        const bool bluetooth = hasClass(entry, entries, kBluetoothUsbClasses);
-        knobs.push_back({std::string(kUsbDevices) + "/" + entry + "/power/control",
-                         {bluetooth ? bluetoothOnBattery : "auto"},
-                         "on"});
+        if (hasClass(entry, entries, kHidUsbClasses)) {
+            addUsbKeyboard(knobs, entry, entries);
+            continue;
+        }
+        knobs.push_back({std::string(kUsbDevices) + "/" + entry + "/power/control", {"auto"}, "on"});
+    }
+}
+
+// A USB keyboard (the Surface Type Cover) that can wake the PC sleeps after a short pause: its
+// controller then reaches D3, which s2idle's deepest state (S0ix) needs, and it saves about 0.8 W.
+// The kernel only suspends an open HID device that may wake the system, so wakeup is turned on;
+// that is the usual meaning of a keyboard here. A device without a wakeup switch (no remote wakeup)
+// and every other HID device stay awake.
+void DeviceTuning::addUsbKeyboard(std::vector<Knob>& knobs, const std::string& entry,
+                                  const std::vector<std::string>& entries) {
+    const std::string base = std::string(kUsbDevices) + "/" + entry + "/power/";
+    if (!exists(base + "wakeup") || !hasKeyboardInterface(entry, entries)) return;
+    knobs.push_back({base + "wakeup", {"enabled"}, "disabled"});
+    knobs.push_back({base + "autosuspend_delay_ms", {kKeyboardAutosuspendMs}, "2000"});
+    knobs.push_back({base + "control", {"auto"}, "on"});
+}
+
+// An unbound PCI device (no driver wants it, such as the Surface Pro 7's IPU4 camera bridge) stays in
+// D0 for good, and a PC cannot reach S0ix with one awake. Nothing uses it, so it sleeps on AC and on
+// battery alike. Bridges stay as they are: they carry the devices behind them.
+void DeviceTuning::suspendUnboundPci() {
+    for (const std::string& device : listDir(kPciDevices)) {
+        const std::string base = std::string(kPciDevices) + "/" + device;
+        if (exists(base + "/driver")) continue;
+        if (readValue(base + "/class").rfind("0x06", 0) == 0) continue;
+        if (readValue(base + "/class").rfind(kStorageControllerClass, 0) == 0) continue;
+        if (isSleepingWithS3() && isAwakePciClass(readValue(base + "/class"))) continue;
+        writeValue(base + "/power/control", "auto");
     }
 }
 

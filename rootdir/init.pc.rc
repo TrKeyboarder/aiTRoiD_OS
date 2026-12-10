@@ -10,20 +10,35 @@ on early-init
     # shows everything a third bigger. 160 draws a PC's pixels 1:1; androidboot.lcd_density=N on the
     # kernel command line picks another, and Settings > Display size still scales from it.
     setprop ro.sf.lcd_density ${ro.boot.lcd_density:-160}
+    # The ARM translator (libndk_translation) keeps its code in the 1 GB that MAP_32BIT allows. In its
+    # default two-gear mode it keeps a quick and an optimized copy of hot code, and Call of Duty Mobile
+    # filled that GB in 1 to 2 minutes and aborted (#119). heavy-optimize translates each piece once,
+    # optimized: 292 MB after 20 minutes of play. Every app process reads it as it starts.
+    setprop berberis.mode heavy-optimize
 
 on post-fs
     # Modules no uevent asks for and unblocked radios before the framework starts (pc-drivers.sh).
     exec - root root -- /system/bin/sh /vendor/bin/pc-drivers.sh
+    # The discrete GPU of a hybrid laptop off or suspended when it drives nothing, before the composer opens the cards
+    # (pc-gpu-power.sh; a MacBook with gmux waits for its GPUs for up to 20 s).
+    exec - root root -- /system/bin/sh /vendor/bin/pc-gpu-power.sh
     # Drivers that take seconds to probe, kept out of ueventd (pc-slow-modules.sh).
     exec_background - root root -- /system/bin/sh /vendor/bin/pc-slow-modules.sh
     # The analog sound card as card 0 and its levels up, once the codecs answer (pc-audio.sh).
     exec_background - root root -- /system/bin/sh /vendor/bin/pc-audio.sh
+    # Webcam orientation of the laptops with a portrait-native panel (pc-camera.sh), before the camera HAL.
+    exec - root root -- /system/bin/sh /vendor/bin/pc-camera.sh
+    # The FaceTime HD camera of MacBooks, when Apple's firmware is already on this PC (pc-facetimehd.sh).
+    exec_background - root root -- /system/bin/sh /vendor/bin/pc-facetimehd.sh
 
 on fs
     # pc-init (the initrd) mounted the system and /data before Android started; there is nothing left
-    # for fs_mgr to mount and /data is not encrypted.
-    setprop ro.crypto.state unsupported
-    # What mount_all queues on an unencrypted /data: init.rc starts class main and late_start on it.
+    # for fs_mgr to mount. pc-crypto.sh says whether /data is encrypted (new data is, data from before
+    # file-based encryption stays as it is) and vold's fscrypt setup follows ro.crypto.type=file.
+    exec - root root -- /system/bin/sh /vendor/bin/pc-crypto.sh
+    setprop ro.crypto.state ${vendor.pc.crypto.state:-unsupported}
+    setprop ro.crypto.type ${vendor.pc.crypto.type:-none}
+    # What mount_all queues on /data, encrypted or not: init.rc starts class main and late_start on it.
     trigger nonencrypted
 
 # Linux terminal (AVF): non-protected VMs on KVM, when VT-x/AMD-V is enabled (pc-hypervisor.sh). An
@@ -52,6 +67,14 @@ service pc-hypervisor /vendor/bin/pc-hypervisor.sh
     oneshot
     disabled
 
+# The FaceTime HD camera's firmware, downloaded from Apple on the person's request (Diagnostics' camera page runs
+# ctl.start): Apple's files are not ours to ship (rootdir/pc-facetimehd-firmware.sh).
+service pc-facetimehd-fw /system/bin/sh /vendor/bin/pc-facetimehd-firmware.sh
+    user root
+    group root inet
+    oneshot
+    disabled
+
 # Wi-Fi without a vendor HAL: the framework starts the supplicant and adds wlan0 through its HAL, with
 # /data/vendor/wifi/wpa/wpa_supplicant.conf made from our template (wifi/wpa_supplicant.conf). The
 # supplicant does not open wlan0 itself (no -i): when that failed at boot (a radio still off) it left
@@ -74,6 +97,17 @@ service pc-radios /vendor/bin/pc-radios.sh
 
 on property:sys.boot_completed=1
     start pc-radios
+
+# The OLED panel of the Samsung Galaxy Book 12 takes its brightness through DisplayPort AUX writes; other PCs
+# leave the script at once (lights/pc-oled.sh).
+service pc-oled /vendor/bin/pc-oled.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+on boot
+    start pc-oled
 
 on post-fs-data
     mkdir /data/vendor/wifi 0770 wifi wifi
@@ -98,6 +132,19 @@ service pc_bootlog /system/bin/sh -c "umask 027; exec logcat -b all -v threadtim
 on post-fs-data && property:ro.boot.pc.adb=1
     setprop persist.sys.usb.config adb
     setprop service.adb.tcp.port 5555
+
+# Wireless debugging (Developer options, which Shizuku pairs through) is served by adbd, which init.usb.rc
+# starts only for USB debugging and stops while the USB configuration is none, as it always is on a PC. With
+# only Wireless debugging on, adbd never ran after a reboot: the switch stayed on with no address or pairing
+# code, and AdbDebuggingManager retried the adbd socket every second (Dell Latitude 7490). AdbService starts
+# and stops adbd when the switch changes; this covers the boot and a USB configuration that drops to none.
+on property:sys.usb.config=none && property:persist.adb.tls_server.enable=1
+    start adbd
+
+# init.usb.configfs.rc (a PC with a USB device port) stops it after the action above: it starts
+# again once the boot completed.
+on property:sys.boot_completed=1 && property:persist.adb.tls_server.enable=1
+    start adbd
 
 # The Play Store out of the headless system user on installs made before it was left out (#123,
 # pc-headless-apps.sh).
