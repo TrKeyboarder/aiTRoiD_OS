@@ -2069,6 +2069,11 @@ static int stage1(void)
 	drop_stale_decompressed_apexes();
 	if (mount_kind(p.metadata_kind, p.root, p.metadata, ANDROID_ROOT "/metadata", MS_NOSUID | MS_NODEV | MS_NOATIME))
 		say("cannot mount /metadata");
+	/* /metadata is root's and open to everyone, as Android makes it: aconfigd runs as system and reads its flags from
+	 * /metadata/aconfig. Installers up to 20261210-0952 made an encrypted install's metadata/ folder 0700 (pc-installd
+	 * runs with init's umask 077), and system_server then died at every boot without its flags (#275). */
+	if (chmod(ANDROID_ROOT "/metadata", 0755))
+		say("cannot open /metadata to system: %s", strerror(errno));
 	keep_live_logs(&p);
 	start_kernel_log();
 	say("system %s (%s), data %s (%s), %d add-ons; starting Android", p.system, p.system_kind, p.data,
