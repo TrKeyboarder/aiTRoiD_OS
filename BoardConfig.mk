@@ -37,8 +37,13 @@ BOARD_FLASH_BLOCK_SIZE := 512
 BOARD_BUILD_AOSPEXT_MESA3D := true
 BOARD_MESA3D_SRC_DIR := external/mesa3d
 # svga: VMware's and VirtualBox's SVGA (vmwgfx), with the VM's 3D acceleration on.
-BOARD_MESA3D_GALLIUM_DRIVERS := radeonsi r600 iris crocus nouveau virgl svga softpipe
-BOARD_MESA3D_VULKAN_DRIVERS := amd intel intel_hasvk virtio
+# zink: OpenGL on Vulkan. Mesa's loader picks it on NVIDIA from Turing on; device.mk keeps nouveau's OpenGL
+# up to Ada (Lovelace), and Blackwell, which nouveau's OpenGL does not run, gets it on NVK.
+BOARD_MESA3D_GALLIUM_DRIVERS := radeonsi r600 iris crocus nouveau virgl svga softpipe zink
+# nouveau: NVK, for NVIDIA from Turing (RTX 20, GTX 16) on (vulkan/driver_map.h). Its compiler (NAK) and
+# image layout library (NIL) are Rust: the build host needs rustc 1.82+ with the x86_64-linux-android and
+# i686-linux-android targets, bindgen 0.71.1+ and cbindgen 0.25+ (README, "Mesa host tools").
+BOARD_MESA3D_VULKAN_DRIVERS := amd intel intel_hasvk nouveau virtio
 BOARD_MESA3D_BUILD_LIBGBM := true
 BOARD_MESA3D_AMD_USE_LLVM := false
 # VA-API for hardware video (radeonsi on AMD; Intel uses iHD_drv_video from intel-media-driver). The drivers

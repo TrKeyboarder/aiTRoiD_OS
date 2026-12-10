@@ -32,6 +32,7 @@ PRODUCT_PACKAGES += \
     vulkan.radeon \
     vulkan.intel \
     vulkan.intel_hasvk \
+    vulkan.nouveau \
     vulkan.virtio \
     iHD_drv_video \
     vainfo \
@@ -47,6 +48,12 @@ PRODUCT_PACKAGES += \
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=mesa \
     ro.opengles.version=196610
+
+# OpenGL on NVIDIA from Turing to Ada stays on nouveau's own driver: Mesa's loader would pick Zink on NVK
+# there, which no NVIDIA card has run on Android yet. Blackwell gets Zink anyway (nouveau's OpenGL stops at
+# Ada). Mesa reads NOUVEAU_USE_ZINK from debug.mesa.nouveau.use.zink, which apps can read; to try Zink:
+# setprop debug.mesa.nouveau.use.zink true, then restart the framework (until the next boot).
+PRODUCT_VENDOR_PROPERTIES += debug.mesa.nouveau.use.zink=false
 
 # apexd waits 1 s for each APEX's device-mapper node, which ueventd creates. On a laptop with many devices
 # (Dell Latitude 7420: Wi-Fi, LTE modem, Thunderbolt, webcam, sensors) ueventd is still loading modules one
@@ -110,10 +117,18 @@ PRODUCT_COPY_FILES += \
 
 # Firmware for GPUs, Wi-Fi, Bluetooth and the rest (the kernel loads the .xz/.zst files as they are).
 # PC_FIRMWARE_DIR: a linux-firmware tree inside the source tree (kernel/stage_firmware.sh copies the host's).
+# Its symlinks go in as symlinks, through the install_symlink modules stage_firmware.sh writes to the tree's
+# Android.bp (pc_firmware_links). Copied, a link to a file was a second copy of it (437 MB of linux-firmware),
+# and a link to a folder came out as an empty file: the GSP firmware of most NVIDIA GPUs from Turing on
+# (nvidia/ga106/gsp -> ../ga102/gsp) and Intel's sof-ace-tplg were missing (#257). A tree without that
+# Android.bp (staged before it existed) still gets its links to files as copies.
 PC_FIRMWARE_DIR ?= vendor/pc/firmware
-PC_FIRMWARE_FILES := $(shell cd $(PC_FIRMWARE_DIR) 2>/dev/null && find . \( -type f -o -type l \) -printf '%P\n' | grep -v '[: ]')
+PC_FIRMWARE_LINKS_BP := $(wildcard $(PC_FIRMWARE_DIR)/Android.bp)
+PC_FIRMWARE_FILES := $(shell cd $(PC_FIRMWARE_DIR) 2>/dev/null && \
+    find . $(if $(PC_FIRMWARE_LINKS_BP),-type f -not -path ./Android.bp,-xtype f) -printf '%P\n' | grep -v '[: ]')
 PRODUCT_COPY_FILES += \
     $(foreach f,$(PC_FIRMWARE_FILES),$(PC_FIRMWARE_DIR)/$(f):$(TARGET_COPY_OUT_VENDOR)/firmware/$(f))
+PRODUCT_PACKAGES += $(if $(PC_FIRMWARE_LINKS_BP),pc_firmware_links)
 
 # Broadcom's wl (kernel/build_wl.sh) comes with a license that has to accompany every copy of it.
 PC_KERNEL_OUT ?= out/kernel-pc

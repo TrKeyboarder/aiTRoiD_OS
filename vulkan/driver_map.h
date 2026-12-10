@@ -3,6 +3,7 @@
  * For i915 the Intel generation picks the driver: anv (Gen9+), hasvk (Gen7 to Gen8) or none (Gen6 and
  * older, no Mesa Vulkan driver exists). The id lists come from Mesa's include/pci_ids (crocus, iris,
  * i830 and i915 headers); an id in neither list is newer than Gen8 and goes to anv.
+ * For nouveau the GPU's chipset picks it: NVK from Turing on, none before.
  */
 #pragma once
 #include <stddef.h>
@@ -54,6 +55,29 @@ static inline const char *intel_vulkan_driver_for(uint16_t device_id)
 	return "vulkan.intel.so";
 }
 
+/*
+ * NVK runs Turing (chipset 0x160: RTX 20, GTX 16) and newer, the GPUs that run NVIDIA's GSP firmware;
+ * Mesa's loader draws the same line for Zink. Older GeForce cards (Tesla to Volta) keep nouveau's
+ * OpenGL without Vulkan.
+ * Chipset 0 means unknown: no Vulkan.
+ */
+#define NOUVEAU_CHIPSET_TURING 0x160
+
+static inline const char *nouveau_vulkan_driver_for(uint16_t chipset)
+{
+	return chipset >= NOUVEAU_CHIPSET_TURING ? "vulkan.nouveau.so" : NULL;
+}
+
+/* Kernel drivers whose Vulkan driver depends on the GPU: the id is the PCI device id on i915, the
+ * chipset on nouveau (vulkan_pc.c reads the one each needs). */
+static const struct {
+	const char *kernel;
+	const char *(*vulkan_for)(uint16_t gpu_id);
+} VULKAN_DRIVERS_BY_GPU[] = {
+	{ "i915", intel_vulkan_driver_for },
+	{ "nouveau", nouveau_vulkan_driver_for },
+};
+
 static const struct {
 	const char *kernel;
 	const char *vulkan;
@@ -63,10 +87,11 @@ static const struct {
 	{ "virtio_gpu", "vulkan.virtio.so" },
 };
 
-static inline const char *vulkan_driver_for(const char *kernel_driver, uint16_t pci_device_id)
+static inline const char *vulkan_driver_for(const char *kernel_driver, uint16_t gpu_id)
 {
-	if (!strcmp(kernel_driver, "i915"))
-		return intel_vulkan_driver_for(pci_device_id);
+	for (size_t i = 0; i < sizeof VULKAN_DRIVERS_BY_GPU / sizeof *VULKAN_DRIVERS_BY_GPU; i++)
+		if (!strcmp(kernel_driver, VULKAN_DRIVERS_BY_GPU[i].kernel))
+			return VULKAN_DRIVERS_BY_GPU[i].vulkan_for(gpu_id);
 	for (size_t i = 0; i < sizeof VULKAN_DRIVERS / sizeof *VULKAN_DRIVERS; i++)
 		if (!strcmp(kernel_driver, VULKAN_DRIVERS[i].kernel))
 			return VULKAN_DRIVERS[i].vulkan;

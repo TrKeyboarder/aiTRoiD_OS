@@ -15,7 +15,7 @@ an existing partition and booted through GRUB, in the spirit of Android-x86 and 
 |---|---|
 | Product, board, lunch | builds (`system.img`, live ISO) |
 | Kernel | upstream 7.2 with Fedora's config + Android requirements, built with AOSP clang |
-| Graphics | Mesa (radeonsi, iris, crocus, r600, nouveau, virgl, svga, softpipe; RADV, ANV, venus), minigbm on Mesa's GBM, drm_hwcomposer; virgl checked in QEMU/KVM (`virtio-vga-gl`); VMware and VirtualBox need their SVGA with 3D acceleration on (VirtualBox: VMSVGA) |
+| Graphics | Mesa (radeonsi, iris, crocus, r600, nouveau, virgl, svga, softpipe, zink; RADV, ANV, NVK, venus), minigbm on Mesa's GBM, drm_hwcomposer; virgl checked in QEMU/KVM (`virtio-vga-gl`); VMware and VirtualBox need their SVGA with 3D acceleration on (VirtualBox: VMSVGA) |
 | Boot | `pc-init` initrd (folder install, live ISO); the live ISO boots to the desktop in QEMU/KVM; UEFI Secure Boot through shim + MOK checked in QEMU (shim, GRUB, signed kernel) |
 | HALs | AOSP software HALs, AIDL audio over ALSA, Wi-Fi (nl80211), Bluetooth with the profiles of a PC, USB cameras, IIO sensors (accelerometer, gyroscope, magnetometer, rotation vector, light), our Power HAL. They start in QEMU; real hardware is tested one PC at a time, see [Tested devices](#tested-devices) |
 | Installer | `PcInstaller` app + `pc-installd` root service ([packages/apps/PcInstaller](https://github.com/mateusseiboth/android_packages_apps_PcInstaller)), UEFI and BIOS, install, update (also from a USB drive on an installed system) and removal; GRUB's BIOS boot sector checked in QEMU, Android not yet booted |
@@ -137,6 +137,8 @@ device/pc/pc_x86_64/secureboot/fetch_shim.sh          # -> out/secureboot/shim
 # once: host tools for Mesa's Intel drivers (needs llvm22-devel clang22-devel libclc22-devel
 # libclc22-spirv spirv-llvm-translator22-devel on Fedora 45)
 meson setup ... external/mesa3d  # see "Mesa host tools" below
+# once: Rust for NVK (see "Mesa host tools")
+rustup target add x86_64-linux-android i686-linux-android && cargo install bindgen-cli cbindgen
 device/pc/pc_x86_64/kernel/stage_firmware.sh          # /lib/firmware -> vendor/pc/firmware
 device/pc/pc_x86_64/kernel/build_kernel.sh            # -> out/kernel-pc (modules signed with your key; builds Broadcom's wl, the FaceTime HD driver and the Surface IR camera driver too)
 source build/envsetup.sh && lunch lineage_pc_x86_64-cp2a-userdebug && m systemimage
@@ -180,7 +182,17 @@ ISO still takes the official updates, which put the official kernel back.
 
 Mesa 26's Intel drivers precompile OpenCL shaders with `mesa_clc` and `vtn_bindgen2`. Build them on the
 host from `external/mesa3d` (LLVM 22, `-Dmesa-clc=enabled -Dinstall-mesa-clc=true`, every driver off)
-and copy both binaries to `prebuilts/mesa-build-deps/`, which aospext puts on the PATH.
+and copy both binaries to `prebuilts/mesa-build-deps/`, which aospext puts on the PATH. NVK uses them too.
+
+NVK (NVIDIA's Vulkan driver, `nouveau` in `BOARD_MESA3D_VULKAN_DRIVERS`) has its compiler (NAK) and image layout
+library (NIL) in Rust. aospext runs `rustc --target x86_64-linux-android` (and `i686-linux-android` for the 32-bit
+build) from `~/.cargo/bin` (`RUST_BIN_DIR` changes it), so the build host needs rustup's Rust 1.82 or newer with
+both targets, `bindgen` 0.71.1 or newer (it finds the prebuilt clang's libclang through its `llvm-config`) and
+`cbindgen` 0.25 or newer, both in `~/.cargo/bin`. Meson downloads the crates NAK uses (`syn`, `proc-macro2`,
+`quote`, `unicode-ident`, `paste`, `rustc-hash`) from crates.io on the first configure; for a build without network,
+run `meson subprojects download syn-2-rs proc-macro2-1-rs quote-1-rs unicode-ident-1-rs paste-1-rs rustc-hash-2-rs`
+in `external/mesa3d` once (git ignores them). The Rust standard library inside NVK unwinds with `libunwind`, which
+aospext links in statically.
 
 ## Secure Boot
 
@@ -662,6 +674,18 @@ counts as done. It logs to logcat as `pc-typecover`. `kernel/patches-on-surface/
 
 ## Hardware support
 
+- **NVIDIA** (nouveau, #257): Vulkan runs on NVK from Turing (RTX 20, GTX 16) on. `vulkan_pc.c` asks the render node
+  for nouveau's chipset (`NOUVEAU_GETPARAM_CHIPSET_ID`, 0x160 and up); older GeForce cards (Tesla to Volta) keep
+  nouveau's OpenGL and no Vulkan, so `pc-drivers.sh` takes the Vulkan features away there as before. Turing and
+  newer run NVIDIA's GSP firmware (`nvidia/<chip>/gsp/gsp-570.144.bin`, 535.113.01 as the fallback), which nouveau
+  loads by itself; most of those chips reach it through a symlink to another chip's folder (`ga106/gsp ->
+  ../ga102/gsp`), and `kernel/stage_firmware.sh` now puts linux-firmware's symlinks in the image as symlinks
+  (`pc_firmware_links`). Copied as files, a link to a folder had come out as an empty file, and each link to a file
+  was a second copy of it (437 MB). OpenGL stays on nouveau's own driver up to Ada
+  (`debug.mesa.nouveau.use.zink=false` in `device.mk`; Mesa's loader would pick Zink on NVK there). Blackwell, which
+  nouveau's OpenGL does not run, gets Zink. To try Zink on Turing to Ada: `setprop debug.mesa.nouveau.use.zink
+  true`, then `stop; start` (until the next boot). Check: `dmesg | grep -i gsp` shows `RM version: 570.144`, and
+  `cmd gpu vkjson` names the card with `NVK` in its `deviceName`.
 - **Processor**: Android's x86_64 build needs SSSE3, SSE4.1, **SSE4.2** and **POPCNT** (Intel Core 1st
   generation or newer, AMD Bulldozer or Jaguar or newer). A Core 2 starts the kernel and then panics when
   `init` meets an unknown instruction (`Attempted to kill init! exitcode=0x00000004`).
@@ -1520,7 +1544,7 @@ Not started, in rough order:
 | `initrd/` | `pc_init.c`, the initrd's `/init` |
 | `iso/` | `build_iso.py`: live ISO (BIOS and UEFI with Secure Boot); also builds the installed system's GRUB (`grubx64.efi`, and `grub-pc/` for BIOS) |
 | `secureboot/` | `make_keys.sh` (your key pair), `fetch_shim.sh` (Fedora's shim), `secureboot.py` (key and shim lookup, SBAT, layout), `sb_boot_test.py` (QEMU check) |
-| `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver (Intel: anv Gen9+, hasvk Gen7/8, none Gen6-) |
+| `vulkan/` | `vulkan.pc`: picks the Mesa Vulkan driver from the GPU's DRM driver (Intel: anv Gen9+, hasvk Gen7/8, none Gen6-; NVIDIA: NVK from Turing, none before) |
 | `gbm_mesa_wrapper/` | builds minigbm's wrapper around Mesa's GBM |
 | `rootdir/` | `init.pc.rc`, `ueventd.rc`, fstab and the boot scripts (`pc-drivers`, `pc-gpu-power`, `pc-modprobe`, `pc-audio`, `pc-wakeup`, `pc-bootlog`) |
 | `terminal/` | KVM detection (`pc-hypervisor.sh`) and default permissions for the AVF terminal |

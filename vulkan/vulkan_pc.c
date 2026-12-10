@@ -2,7 +2,8 @@
  * vulkan.pc.so: the Vulkan HAL the loader finds through ro.hardware=pc. It asks the render nodes which
  * DRM kernel driver runs the GPU (every app may open /dev/dri/renderD*) and forwards to the matching
  * Mesa driver; with none, open() fails and apps fall back to OpenGL ES. On Intel (i915) the PCI device
- * id, which apps can read, gives the generation: anv from Gen9, hasvk for Gen7/8, nothing before.
+ * id, which apps can read, gives the generation: anv from Gen9, hasvk for Gen7/8, nothing before. On
+ * NVIDIA (nouveau) the chipset, from a render node ioctl, does: NVK from Turing, nothing before.
  */
 #include <dlfcn.h>
 #include <errno.h>
@@ -24,6 +25,8 @@
 
 #define DRM_I915_GETPARAM 0x06
 #define I915_PARAM_CHIPSET_ID 4
+#define DRM_NOUVEAU_GETPARAM 0x00
+#define NOUVEAU_GETPARAM_CHIPSET_ID 11
 
 #ifdef __LP64__
 #define HW_DIR "/vendor/lib64/hw/"
@@ -70,6 +73,23 @@ static uint16_t read_pci_device_id(int fd)
 	if (drmCommandWriteRead(fd, DRM_I915_GETPARAM, &getparam, sizeof getparam))
 		return 0;
 	return (uint16_t)chipset_id;
+}
+
+/* nouveau's chipset (0x172 on a GA102), which gives the GPU generation; 0 when unknown. */
+static uint16_t read_nouveau_chipset(int fd)
+{
+	struct { uint64_t param; uint64_t value; } getparam = { NOUVEAU_GETPARAM_CHIPSET_ID, 0 };
+	if (drmCommandWriteRead(fd, DRM_NOUVEAU_GETPARAM, &getparam, sizeof getparam))
+		return 0;
+	return (uint16_t)getparam.value;
+}
+
+/* The id vulkan_driver_for() takes: the chipset on nouveau, else the PCI device id. */
+static uint16_t read_gpu_id(int fd, const char *kernel_driver)
+{
+	if (!strcmp(kernel_driver, "nouveau"))
+		return read_nouveau_chipset(fd);
+	return read_pci_device_id(fd);
 }
 
 static const char *const panel_status_patterns[] = {
@@ -154,7 +174,7 @@ static const char *find_driver(void)
 		if (fd < 0)
 			continue;
 		drmVersionPtr version = drmGetVersion(fd);
-		const char *lib = version ? vulkan_driver_for(version->name, read_pci_device_id(fd)) : NULL;
+		const char *lib = version ? vulkan_driver_for(version->name, read_gpu_id(fd, version->name)) : NULL;
 		drmFreeVersion(version);
 		close(fd);
 		if (lib)
