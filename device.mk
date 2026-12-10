@@ -453,6 +453,33 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     CapivaConnect
 
+# Mobile mode (frameworks/base docs/pc-mobile-mode.md): the device profiles chosen in Settings > System > Device for
+# Play Store, in /product/etc/pc-device-profiles, and the enforce file the marked apps read.
+PRODUCT_PACKAGES += \
+    pc-device-profile-galaxy_s25 \
+    pc-device-profile-hw_mate20 \
+    pc-device-profile-mi_a1 \
+    pc-device-profile-nk_drx \
+    pc-device-profile-nothing_p1 \
+    pc-device-profile-op_8_pro \
+    pc-device-profile-oppo_r17 \
+    pc-device-profile-pixel_9a \
+    pc-device-profile-pixel_tablet \
+    pc-device-profile-poco_f1 \
+    pc-device-profile-px_9_fold \
+    pc-device-profile-rm_5i \
+    pc-device-profile-rm_5_pro \
+    pc-device-profile-rm_7 \
+    pc-device-profile-rm_note_12_4g \
+    pc-device-profile-sm_a13_5g \
+    pc-device-profile-sm_f34_5g \
+    pc-device-profile-sm_j5_prime \
+    pc-device-profile-sm_s20_plus \
+    pc-device-profile-sm_s25u \
+    pc-device-profile-xm_11a \
+    pc-device-profile-xp_5_dual \
+    pc-mobile-mode-selinux-enforce
+
 # Settings > Display > Font offers the system's own families (Roboto, Google Sans Flex, Roboto Flex, Source Sans
 # Pro, Noto Serif) and these two, OFL, from LineageOS' external/google-fonts. They are in no font family of the
 # system: Settings installs the chosen one through FontManager, like a font the person adds.
