@@ -1,17 +1,27 @@
 {
   "format": 1,
   "type": "ai_model",
-  "edition": "microg",
+  "edition": "all",
   "tier": "B",
   "version": "0.1.0",
   "engine": "llama.cpp",
   "engine_min": "b9180",
-  "model": "qwen3.5-0.8b-q4_k_m.gguf",
-  "size": 556000000,
-  "sha256": "REPLACE_WITH_MODEL_SHA256",
+  "model": "Qwen3.5-0.8B.Q4_K_M.gguf",
+  "size": 547308256,
+  "sha256": "6be86ce4d80312d0cf5da621eaf67aff85f98dca5d1d5da058b0f425ba81d311",
   "context": 2048,
   "vision": false,
-  "vision_projector": null,
-  "policy_hash": "REPLACE_WITH_ai/POLICY.md_SHA256",
-  "notes": "Model dosyası dahil edilir; manifest, güncelleme paketinin RSA-SHA256 imzasıyla korunur. edition alanı çapraz flashing'i engeller."
+  "vision_projector": "Qwen3.5-0.8B.F16-mmproj.gguf",
+  "vision_projector_size": 204986752,
+  "vision_projector_sha256": "cccfdbb1cde88034ff3ac2a58e9419ea003a3bacce0cd1b5b18cd6b196a2a569",
+  "policy_hash": "8b8afc7b4771c5486dff989c802570e8bdc2320cb9973504ebdd2353d2bf0fee",
+  "training": {
+    "method": "Unsloth bf16 LoRA SFT (merged to GGUF)",
+    "data": "train_chatml.jsonl (4730 examples)",
+    "epochs": 1,
+    "steps": 592,
+    "seed": 3407,
+    "cloud": "Kaggle GPU T4 x2"
+  },
+  "notes": "Model dosyası repoya girmez; imzalı güncelleme paketiyle /vendor/aitroid/models/ altına kurulur. edition=all: ağırlıklar iki sürümde de aynı, sürüm ayrımı güncelleme paketindeki flavor ile yapılır. Vision projector isteğe bağlıdır (--no-mmproj varsayılan)."
 }
