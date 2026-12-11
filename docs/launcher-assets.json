@@ -1,0 +1,1850 @@
+{
+ "project": "aiTRoiD_OS",
+ "version": 1,
+ "assets": [
+  {
+   "id": "brand-001",
+   "group": "brand",
+   "name": "Wordmark / logo",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP"
+   ],
+   "variants": "dark/light/mono",
+   "status": "kismi",
+   "priority": 1,
+   "sizes": "1200x400"
+  },
+  {
+   "id": "brand-002",
+   "group": "brand",
+   "name": "Hex devre ikonu",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "tek/gradyan",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "512"
+  },
+  {
+   "id": "brand-003",
+   "group": "brand",
+   "name": "Favicon / tab icon",
+   "formats": [
+    "PNG",
+    "ICO"
+   ],
+   "variants": "-",
+   "status": "eksik",
+   "priority": 3,
+   "sizes": "32,48"
+  },
+  {
+   "id": "brand-004",
+   "group": "brand",
+   "name": "Adaptive app icon",
+   "formats": [
+    "PNG",
+    "SVG"
+   ],
+   "variants": "A/B/C + fore/back/mono",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "108,192"
+  },
+  {
+   "id": "brand-005",
+   "group": "brand",
+   "name": "Splash markasi",
+   "formats": [
+    "PNG",
+    "WebP"
+   ],
+   "variants": "dark/light",
+   "status": "var",
+   "priority": 2,
+   "sizes": "1200x400"
+  },
+  {
+   "id": "brand-006",
+   "group": "brand",
+   "name": "Brand pattern tile",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "opak/seffaf",
+   "status": "eksik",
+   "priority": 3,
+   "sizes": "256"
+  },
+  {
+   "id": "wallpaper-007",
+   "group": "wallpaper",
+   "name": "Koyu masaustu",
+   "formats": [
+    "WebP",
+    "PNG"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": "1440x900,1920x1080,2560x1440"
+  },
+  {
+   "id": "wallpaper-008",
+   "group": "wallpaper",
+   "name": "Acik masaustu",
+   "formats": [
+    "WebP",
+    "PNG"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": "1440x900,1920x1080,2560x1440"
+  },
+  {
+   "id": "wallpaper-009",
+   "group": "wallpaper",
+   "name": "Kilit ekrani",
+   "formats": [
+    "WebP",
+    "PNG"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "1080x1920,1440x900"
+  },
+  {
+   "id": "wallpaper-010",
+   "group": "wallpaper",
+   "name": "Gun/gece cifti",
+   "formats": [
+    "WebP",
+    "PNG"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "1920x1080"
+  },
+  {
+   "id": "wallpaper-011",
+   "group": "wallpaper",
+   "name": "Canli duvar kagidi",
+   "formats": [
+    "WebP",
+    "PNG",
+    "MP4"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "1920x1080"
+  },
+  {
+   "id": "wallpaper-012",
+   "group": "wallpaper",
+   "name": "Ambient AI duvar kagidi",
+   "formats": [
+    "WebP",
+    "PNG"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "1920x1080"
+  },
+  {
+   "id": "wallpaper-013",
+   "group": "wallpaper",
+   "name": "GRUB arka plani",
+   "formats": [
+    "WebP",
+    "PNG"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": "1920x1080"
+  },
+  {
+   "id": "launcher-014",
+   "group": "launcher",
+   "name": "Splash",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-015",
+   "group": "launcher",
+   "name": "Yukleme",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-016",
+   "group": "launcher",
+   "name": "Ana ekran",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-017",
+   "group": "launcher",
+   "name": "Uygulama cekmecesi",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-018",
+   "group": "launcher",
+   "name": "Arama paneli",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-019",
+   "group": "launcher",
+   "name": "Filtre cipleri",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-020",
+   "group": "launcher",
+   "name": "Sonuc satiri",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-021",
+   "group": "launcher",
+   "name": "Bos durum",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-022",
+   "group": "launcher",
+   "name": "Sabitlenenler",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-023",
+   "group": "launcher",
+   "name": "Uzun basma menusu",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-024",
+   "group": "launcher",
+   "name": "Gorev cubugu/dock",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-025",
+   "group": "launcher",
+   "name": "Bildirim golvesi",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-026",
+   "group": "launcher",
+   "name": "Hizli ayarlar",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-027",
+   "group": "launcher",
+   "name": "Genel bakis",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-028",
+   "group": "launcher",
+   "name": "AI paneli",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-029",
+   "group": "launcher",
+   "name": "Onay diyalogu",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "launcher-030",
+   "group": "launcher",
+   "name": "Kapanis",
+   "formats": [
+    "PNG",
+    "WebP",
+    "Lottie",
+    "9-patch"
+   ],
+   "variants": "dark/light/bos-dolu",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "icon-031",
+   "group": "icon",
+   "name": "A / terminal",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "var",
+   "priority": 3,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-032",
+   "group": "icon",
+   "name": "A / settings",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-033",
+   "group": "icon",
+   "name": "A / viewer",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-034",
+   "group": "icon",
+   "name": "A / printer",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-035",
+   "group": "icon",
+   "name": "A / ai_assistant",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-036",
+   "group": "icon",
+   "name": "A / files",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-037",
+   "group": "icon",
+   "name": "A / diagnostics",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-038",
+   "group": "icon",
+   "name": "A / updates",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-039",
+   "group": "icon",
+   "name": "A / network",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-040",
+   "group": "icon",
+   "name": "A / disks",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-041",
+   "group": "icon",
+   "name": "A / power",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-042",
+   "group": "icon",
+   "name": "A / root",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-043",
+   "group": "icon",
+   "name": "A / remote",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-044",
+   "group": "icon",
+   "name": "A / keymapper",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-045",
+   "group": "icon",
+   "name": "A / taskmanager",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-046",
+   "group": "icon",
+   "name": "A / texteditor",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-047",
+   "group": "icon",
+   "name": "A / clipboard",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-048",
+   "group": "icon",
+   "name": "A / connect",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-049",
+   "group": "icon",
+   "name": "A / launcher",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-050",
+   "group": "icon",
+   "name": "A / lockscreen",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-051",
+   "group": "icon",
+   "name": "B / terminal",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-052",
+   "group": "icon",
+   "name": "B / settings",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "var",
+   "priority": 3,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-053",
+   "group": "icon",
+   "name": "B / viewer",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "var",
+   "priority": 3,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-054",
+   "group": "icon",
+   "name": "B / printer",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "var",
+   "priority": 3,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-055",
+   "group": "icon",
+   "name": "B / ai_assistant",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-056",
+   "group": "icon",
+   "name": "B / files",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-057",
+   "group": "icon",
+   "name": "B / diagnostics",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-058",
+   "group": "icon",
+   "name": "B / updates",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-059",
+   "group": "icon",
+   "name": "B / network",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-060",
+   "group": "icon",
+   "name": "B / disks",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-061",
+   "group": "icon",
+   "name": "B / power",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-062",
+   "group": "icon",
+   "name": "B / root",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-063",
+   "group": "icon",
+   "name": "B / remote",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-064",
+   "group": "icon",
+   "name": "B / keymapper",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-065",
+   "group": "icon",
+   "name": "B / taskmanager",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-066",
+   "group": "icon",
+   "name": "B / texteditor",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-067",
+   "group": "icon",
+   "name": "B / clipboard",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-068",
+   "group": "icon",
+   "name": "B / connect",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-069",
+   "group": "icon",
+   "name": "B / launcher",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-070",
+   "group": "icon",
+   "name": "B / lockscreen",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-071",
+   "group": "icon",
+   "name": "C / terminal",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-072",
+   "group": "icon",
+   "name": "C / settings",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-073",
+   "group": "icon",
+   "name": "C / viewer",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-074",
+   "group": "icon",
+   "name": "C / printer",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-075",
+   "group": "icon",
+   "name": "C / ai_assistant",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-076",
+   "group": "icon",
+   "name": "C / files",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-077",
+   "group": "icon",
+   "name": "C / diagnostics",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-078",
+   "group": "icon",
+   "name": "C / updates",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-079",
+   "group": "icon",
+   "name": "C / network",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-080",
+   "group": "icon",
+   "name": "C / disks",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-081",
+   "group": "icon",
+   "name": "C / power",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-082",
+   "group": "icon",
+   "name": "C / root",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-083",
+   "group": "icon",
+   "name": "C / remote",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-084",
+   "group": "icon",
+   "name": "C / keymapper",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-085",
+   "group": "icon",
+   "name": "C / taskmanager",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-086",
+   "group": "icon",
+   "name": "C / texteditor",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-087",
+   "group": "icon",
+   "name": "C / clipboard",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-088",
+   "group": "icon",
+   "name": "C / connect",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-089",
+   "group": "icon",
+   "name": "C / launcher",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "icon-090",
+   "group": "icon",
+   "name": "C / lockscreen",
+   "formats": [
+    "SVG",
+    "PNG"
+   ],
+   "variants": "fore/back/mono, normal/secili/basili/devre-disi",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "48,72,96,144,192"
+  },
+  {
+   "id": "animation-091",
+   "group": "animation",
+   "name": "Acilis",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "2500 ms"
+  },
+  {
+   "id": "animation-092",
+   "group": "animation",
+   "name": "Uygulama acilisi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "180 ms"
+  },
+  {
+   "id": "animation-093",
+   "group": "animation",
+   "name": "Uygulama kapanisi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "160 ms"
+  },
+  {
+   "id": "animation-094",
+   "group": "animation",
+   "name": "Filtre gecisi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "200 ms"
+  },
+  {
+   "id": "animation-095",
+   "group": "animation",
+   "name": "Arama odaği",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "120 ms"
+  },
+  {
+   "id": "animation-096",
+   "group": "animation",
+   "name": "Dock acilis",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "220 ms"
+  },
+  {
+   "id": "animation-097",
+   "group": "animation",
+   "name": "Bildirim kaymasi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "200 ms"
+  },
+  {
+   "id": "animation-098",
+   "group": "animation",
+   "name": "AI dusunyor",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "1200 ms"
+  },
+  {
+   "id": "animation-099",
+   "group": "animation",
+   "name": "Log taramasi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "2000 ms"
+  },
+  {
+   "id": "animation-100",
+   "group": "animation",
+   "name": "Izin istegi nabzi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "1000 ms"
+  },
+  {
+   "id": "animation-101",
+   "group": "animation",
+   "name": "Basari",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "600 ms"
+  },
+  {
+   "id": "animation-102",
+   "group": "animation",
+   "name": "Hata",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": "600 ms"
+  },
+  {
+   "id": "animation-103",
+   "group": "animation",
+   "name": "Guncelleme kurulumu",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "-"
+  },
+  {
+   "id": "animation-104",
+   "group": "animation",
+   "name": "Geri alma",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "1500 ms"
+  },
+  {
+   "id": "animation-105",
+   "group": "animation",
+   "name": "Tablet modu gecisi",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "300 ms"
+  },
+  {
+   "id": "animation-106",
+   "group": "animation",
+   "name": "Kapatma/yeniden baslatma",
+   "formats": [
+    "Lottie",
+    "GIF",
+    "MP4",
+    "WebM"
+   ],
+   "variants": "dark/light/reduce-motion",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": "2000 ms"
+  },
+  {
+   "id": "boot-107",
+   "group": "boot",
+   "name": "GRUB background",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-108",
+   "group": "boot",
+   "name": "Menu ikonlari",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-109",
+   "group": "boot",
+   "name": "Secim dilimleri",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-110",
+   "group": "boot",
+   "name": "pf2 fontlar",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-111",
+   "group": "boot",
+   "name": "MOK kayit ekrani",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-112",
+   "group": "boot",
+   "name": "Boot ilerleme/spinner",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-113",
+   "group": "boot",
+   "name": "Sifreleme istemi",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-114",
+   "group": "boot",
+   "name": "Panic ekrani",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "kismi",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "boot-115",
+   "group": "boot",
+   "name": "Dusuk pil/thermal uyarisi",
+   "formats": [
+    "PNG",
+    "PF2",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "ai-116",
+   "group": "ai",
+   "name": "Asistan orb",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-117",
+   "group": "ai",
+   "name": "Ses dalga formu",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-118",
+   "group": "ai",
+   "name": "Kalkan/koruma rozeti",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-119",
+   "group": "ai",
+   "name": "Log akisi",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-120",
+   "group": "ai",
+   "name": "Anomali uyarisi",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-121",
+   "group": "ai",
+   "name": "Tier 0-3 rozetleri",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-122",
+   "group": "ai",
+   "name": "Model durumu",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "ai-123",
+   "group": "ai",
+   "name": "Capability ikon seti",
+   "formats": [
+    "SVG",
+    "PNG",
+    "Lottie"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 1,
+   "sizes": ""
+  },
+  {
+   "id": "theme-124",
+   "group": "theme",
+   "name": "Renk token setleri",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "theme-125",
+   "group": "theme",
+   "name": "Typography/font dosyalari",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "theme-126",
+   "group": "theme",
+   "name": "9-patch panel seti",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "theme-127",
+   "group": "theme",
+   "name": "Glow/shadow desenleri",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "theme-128",
+   "group": "theme",
+   "name": "values-night / values-tr",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "docs-129",
+   "group": "docs",
+   "name": "Ozellik kartlari",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "docs-130",
+   "group": "docs",
+   "name": "Karsilastirma gorseli",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "docs-131",
+   "group": "docs",
+   "name": "Cihaz mockup",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "docs-132",
+   "group": "docs",
+   "name": "Demo video MP4",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  },
+  {
+   "id": "docs-133",
+   "group": "docs",
+   "name": "Demo GIF",
+   "formats": [
+    "SVG",
+    "PNG",
+    "WebP",
+    "MP4",
+    "JSON"
+   ],
+   "variants": "dark/light",
+   "status": "eksik",
+   "priority": 2,
+   "sizes": ""
+  }
+ ]
+}
