@@ -23,5 +23,5 @@
     "seed": 3407,
     "cloud": "Kaggle GPU T4 x2"
   },
-  "notes": "Model dosyası repoya girmez; imzalı güncelleme paketiyle /vendor/aitroid/models/ altına kurulur. edition=all: ağırlıklar iki sürümde de aynı, sürüm ayrımı güncelleme paketindeki flavor ile yapılır. Vision projector isteğe bağlıdır (--no-mmproj varsayılan)."
+  "notes": "Model dosyası repoya girmez; imzalı güncelleme paketiyle /vendor/aitroid/models/ altına kurulur. edition=all: ağırlıklar iki sürümde de aynı, sürüm ayrımı güncelleme paketindeki flavor ile yapılır. Vision projector isteğe bağlıdır (--no-mmproj varsayılan). Çıkarım enable_thinking=false ile koşulmalıdır; aksi halde thinking bloğu cevap bütçesini yiyip şablonu bozuyor (eval: Acer E5-573, i3-5005U, ~12 tok/s, ~0.9 GB RSS)."
 }
