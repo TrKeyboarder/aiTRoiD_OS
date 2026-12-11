@@ -10,3 +10,6 @@
 5. Sonuç: `aitroid-q4_k_m.gguf` → `/vendor/aitroid/models/` + imzalı manifest'e sha256.
 
 Yöntem: Full SFT + DPO (LoRA yok). Model: Qwen3.5-0.8B. Motor: llama.cpp.
+
+Veri ZIP'i: `/home/trkeyboarder/opencode-work/aitroid-colab-dataset.zip` (~16 MB).
+Notebook bunu görürse otomatik açar; görmezse iki ayrı dosyayı ister.
