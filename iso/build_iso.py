@@ -3,11 +3,11 @@
 
   build_iso.py OUT.iso [--kernel BZIMAGE] [--system SYSTEM_IMG]
 
-The ISO holds the install folder /lineage (kernel, initrd.img with pc-init, system.img, install-live.id,
+The ISO holds the install folder /aitroid (kernel, initrd.img with pc-init, system.img, install-live.id,
 grubx64.efi: the GRUB the installer puts on the ESP, shimx64.efi and mmx64.efi for the installer too,
 ENROLL_THIS_KEY_IN_MOKMANAGER.der and SECURE_BOOT.txt, and grub-pc/: boot.img, core.img and the i386-pc
 modules it writes to a BIOS disk) and a GRUB menu that boots it live: user data stays in RAM (pc.live=1), or
-with the persistent entry in LineageOS/userdata.img on the stick (pc.persist=1).
+with the persistent entry in aiTRoiD_OS/userdata.img on the stick (pc.persist=1).
 
 UEFI boots shim (signed by Microsoft) from the EFI system partition image efi.img; shim starts our GRUB,
 which, like the kernel, is signed with the builder's key ($PC_SECUREBOOT_KEYS, secureboot/make_keys.sh).
@@ -38,16 +38,16 @@ from secureboot import (HELP_NAME, HELP_TEXT, ISO_ESP_FILES, LIVE_FOLDER_FILES, 
                         esp_image_bytes, find_revoked, parse_sbat_level, require_keys, require_shim, sbat_csv,
                         sbsign_args, sbverify_args)
 
-FOLDER = 'lineage'
+FOLDER = 'aitroid'
 LIVE_ID = 'live'
-VOLUME_ID = 'LINEAGE_PC'
+VOLUME_ID = 'AITROID_PC'
 
-# The installed system's GRUB: loaded by shim from EFI/LineageOS on the ESP, it reads grub.cfg there
+# The installed system's GRUB: loaded by shim from EFI/aiTRoiD_OS on the ESP, it reads grub.cfg there
 # (written by pc-installd) and must read every file system an install folder may live on. Under Secure
 # Boot GRUB loads no module from disk, so every command its menus use is built in. sleep: the start check's message
 # (an update that did not start, pc-installd's grubcfg.h) stays on screen; pc-installd only writes it for a GRUB
 # that has it.
-INSTALL_GRUB_PREFIX = '/EFI/LineageOS'
+INSTALL_GRUB_PREFIX = '/EFI/aiTRoiD_OS'
 BASE_GRUB_MODULES = ('part_gpt', 'part_msdos', 'fat', 'ext2', 'f2fs', 'btrfs', 'ntfs', 'exfat', 'iso9660',
                         'search', 'search_fs_file', 'search_fs_uuid', 'normal', 'linux', 'configfile', 'echo',
                         'test', 'all_video', 'efi_gop', 'gfxterm', 'font', 'gzio', 'xzio', 'zstd', 'reboot',
@@ -66,7 +66,7 @@ GRUB_FONT_SIZES = (16, 24, 32, 40)
 GRUB_FONT_RANGES = '0x20-0x7e,0xa0-0x24f'
 GRUB_FONT_SOURCE = Path('external/roboto-fonts/RobotoStatic-Regular.ttf')
 GRUB_FONT_DIR = 'fonts'
-# The capybara of the theme (grub_theme.py): the boot screen's art.
+# The aiTRoiD logo of the theme (grub_theme.py): the boot screen's art.
 GRUB_THEME_LOGO = Path('device/pc/pc_x86_64/bootlog/logo.png')
 
 # The installed system's GRUB for BIOS: pc-installd writes boot.img to sector 0 and core.img before the
@@ -93,20 +93,20 @@ BASE_CMDLINE = ('androidboot.hardware=pc androidboot.selinux=permissive firmware
 # pc.id=live: pc-init only accepts a folder holding install-live.id, so an installed system on the same
 # computer (same folder name) is never booted as the live one.
 BOOT_ENTRIES = (
-    ('LineageOS', f'pc.live=1 pc.id={LIVE_ID} quiet'),
-    # Apps, settings and files kept on the stick in LineageOS/userdata.img; the first boot asks its size.
-    ('LineageOS (persistent: keep data on the USB stick)', f'pc.live=1 pc.id={LIVE_ID} pc.persist=1 quiet'),
-    ('LineageOS (safe graphics)', f'pc.live=1 pc.id={LIVE_ID} nomodeset'),
+    ('aiTRoiD_OS', f'pc.live=1 pc.id={LIVE_ID} quiet'),
+    # Apps, settings and files kept on the stick in aiTRoiD_OS/userdata.img; the first boot asks its size.
+    ('aiTRoiD_OS (persistent: keep data on the USB stick)', f'pc.live=1 pc.id={LIVE_ID} pc.persist=1 quiet'),
+    ('aiTRoiD_OS (safe graphics)', f'pc.live=1 pc.id={LIVE_ID} nomodeset'),
     # Laptops with an NVIDIA card next to the integrated GPU: NVIDIA is not supported yet, and with
     # nouveau on it the system could start on that card and keep restarting its graphics.
-    ('LineageOS (NVIDIA)', f'pc.live=1 pc.id={LIVE_ID} nouveau.modeset=0 quiet'),
+    ('aiTRoiD_OS (NVIDIA)', f'pc.live=1 pc.id={LIVE_ID} nouveau.modeset=0 quiet'),
     # Experimental, MacBooks with a Radeon: the panel goes to the integrated GPU and the Radeon is switched off.
     # Off by default: on a MacBookPro11,5 it left the screen black (#189).
-    ('LineageOS (MacBook: Intel GPU, experimental)', f'pc.live=1 pc.id={LIVE_ID} apple_gmux.igd=1 quiet'),
-    ('LineageOS (debug: serial console, kernel log)',
+    ('aiTRoiD_OS (MacBook: Intel GPU, experimental)', f'pc.live=1 pc.id={LIVE_ID} apple_gmux.igd=1 quiet'),
+    ('aiTRoiD_OS (debug: serial console, kernel log)',
      f'pc.live=1 pc.id={LIVE_ID} loglevel=7 8250.nr_uarts=4 console=ttyS0,115200'),
     # A PC without serial port: adb over the network (TCP 5555) from boot, without Settings.
-    ('LineageOS (debug: adb over network)', f'pc.live=1 pc.id={LIVE_ID} androidboot.pc.adb=1'),
+    ('aiTRoiD_OS (debug: adb over network)', f'pc.live=1 pc.id={LIVE_ID} androidboot.pc.adb=1'),
 )
 HELP_ENTRY = 'Secure Boot: help (ajuda)'
 

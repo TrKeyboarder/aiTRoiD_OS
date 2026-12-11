@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Makes the pictures of the preparation screen (pc-prepare): the capybara and every text, drawn with Roboto at
-twice their size on a 1080-line screen. pc-prepare has no font engine; it scales them to the screen. Run after
-changing a text:  python3 make_assets.py   (from the tree; needs Pillow)"""
+"""Makes the text strips of the preparation screen (pc-prepare), drawn with Roboto at twice their
+size on a 1080-line screen. pc-prepare has no font engine; it scales them to the screen.
+The logo/art image is our own aiTRoiD logo (bootlog/prepare/art.png), checked into this tree;
+this script never regenerates it. Run after changing a text: python3 make_assets.py (needs Pillow)."""
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 TOP = HERE.parents[4]
-ART = TOP / 'packages/apps/PcInstaller/art/installer-capybara.png'
 FONT = TOP / 'external/roboto-fonts/font/3.015/Roboto-Regular.ttf'
-ART_PX = 600
 
 TITLE, NOTE, STAGE = (92, 500, (255, 255, 255)), (48, 400, (196, 188, 214)), (42, 400, (245, 178, 110))
 
@@ -44,8 +43,6 @@ def render(text, style):
 
 
 def main():
-    art = Image.open(ART).convert('RGBA')
-    art.resize((ART_PX, ART_PX), Image.LANCZOS).save(HERE / 'art.png', optimize=True)
     for name, (style, texts) in TEXTS.items():
         for lang, text in texts.items():
             render(text, style).save(HERE / f'{name}-{lang}.png', optimize=True)

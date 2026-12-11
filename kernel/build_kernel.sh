@@ -19,7 +19,7 @@ JOBS=${KERNEL_JOBS:-$(nproc)}
 # Who built it, as /proc/version and Settings > About show it: the builder's git name as a user name
 # (no spaces, lower case), on "lineage-pc".
 export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-$( (git config user.name || id -un) | tr -d ' ' | tr '[:upper:]' '[:lower:]')}
-export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-lineage-pc}
+export KBUILD_BUILD_HOST=${KBUILD_BUILD_HOST:-aitroid-pc}
 # The release is the version plus CONFIG_LOCALVERSION only: kernel/patches/ leave the tree modified,
 # and an unset LOCALVERSION makes setlocalversion append "-dirty".
 export LOCALVERSION=

@@ -17,50 +17,50 @@ def boot_entries(cfg):
 
 class KernelCmdlineTest(unittest.TestCase):
     def test_android_needs_these_to_boot_from_the_folder(self):
-        cmdline = kernel_cmdline("lineage", "pc.live=1")
-        for arg in ("androidboot.hardware=pc", "firmware_class.path=/vendor/firmware", "pc.src=lineage",
+        cmdline = kernel_cmdline("aitroid", "pc.live=1")
+        for arg in ("androidboot.hardware=pc", "firmware_class.path=/vendor/firmware", "pc.src=aitroid",
                     "pc.live=1"):
             self.assertIn(arg, cmdline.split())
 
     def test_selinux_is_permissive_while_the_policy_is_brought_up(self):
-        self.assertIn("androidboot.selinux=permissive", kernel_cmdline("lineage", "").split())
+        self.assertIn("androidboot.selinux=permissive", kernel_cmdline("aitroid", "").split())
 
 
 class GrubCfgTest(unittest.TestCase):
     def test_every_entry_boots_the_kernel_and_initrd_from_the_folder(self):
-        cfg = grub_cfg("lineage")
+        cfg = grub_cfg("aitroid")
         self.assertEqual(cfg.count("menuentry "), len(BOOT_ENTRIES) + 1)  # + the Secure Boot help
-        self.assertEqual(cfg.count("linux /lineage/kernel "), len(BOOT_ENTRIES))
-        self.assertEqual(cfg.count("initrd /lineage/initrd.img"), len(BOOT_ENTRIES))
+        self.assertEqual(cfg.count("linux /aitroid/kernel "), len(BOOT_ENTRIES))
+        self.assertEqual(cfg.count("initrd /aitroid/initrd.img"), len(BOOT_ENTRIES))
 
     def test_live_entries_keep_data_in_ram_and_safe_graphics_skips_the_gpu_driver(self):
-        cfg = grub_cfg("lineage")
+        cfg = grub_cfg("aitroid")
         entries = boot_entries(cfg)
         self.assertTrue(all("pc.live=1" in e for e in entries))
         self.assertTrue(any("nomodeset" in e for e in entries))
         self.assertIn("console=ttyS0", cfg)
 
     def test_a_help_entry_shows_how_to_enroll_the_key(self):
-        cfg = grub_cfg("lineage")
-        self.assertIn("cat /lineage/SECURE_BOOT.txt", cfg)
-        self.assertEqual(cfg.count("linux /lineage/kernel "), len(BOOT_ENTRIES))
+        cfg = grub_cfg("aitroid")
+        self.assertIn("cat /aitroid/SECURE_BOOT.txt", cfg)
+        self.assertEqual(cfg.count("linux /aitroid/kernel "), len(BOOT_ENTRIES))
 
     def test_live_entries_only_boot_the_iso_folder(self):
         # An installed system on the same computer uses the same folder name; pc.id=live makes pc-init
         # skip it, because only the ISO holds install-live.id.
-        entries = boot_entries(grub_cfg("lineage"))
+        entries = boot_entries(grub_cfg("aitroid"))
         self.assertTrue(all(f"pc.id={LIVE_ID}" in e for e in entries))
-        self.assertEqual(live_id_file("lineage"), "lineage/install-live.id")
+        self.assertEqual(live_id_file("aitroid"), "aitroid/install-live.id")
 
 
 class InstallGrubTest(unittest.TestCase):
-    # The installer copies this GRUB to EFI/LineageOS on the ESP; it reads grub.cfg next to itself and
+    # The installer copies this GRUB to EFI/aiTRoiD_OS on the ESP; it reads grub.cfg next to itself and
     # must read every file system an install folder can live on.
     def test_reads_its_config_from_the_esp_folder(self):
         args = grub_mkimage_args(Path("grubx64.efi"), Path("sbat.csv"))
         self.assertEqual(args[args.index("-O") + 1], "x86_64-efi")
         self.assertEqual(args[args.index("-p") + 1], INSTALL_GRUB_PREFIX)
-        self.assertEqual(INSTALL_GRUB_PREFIX, "/EFI/LineageOS")
+        self.assertEqual(INSTALL_GRUB_PREFIX, "/EFI/aiTRoiD_OS")
 
     def test_carries_the_file_systems_and_commands_it_needs(self):
         args = grub_mkimage_args(Path("grubx64.efi"), Path("sbat.csv"))
@@ -113,7 +113,7 @@ class GrubFontsTest(unittest.TestCase):
                     self.assertIn(grub_font_name(size), names)
                     self.assertIn(f"theme/pc-{size}.txt", names)
                 # the files pc-installd looks for to know the GRUB has the theme
-                self.assertIn("theme/icons/lineage.png", names)
+                self.assertIn("theme/icons/aitroid.png", names)
                 for member in tar.getmembers():
                     self.assertGreater(member.size, 50)
 
@@ -152,7 +152,7 @@ class IsoImageTest(unittest.TestCase):
         self.assertEqual(args[args.index("--efi-boot") + 1], "efi.img")
         for flag in ("-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", "--grub2-boot-info"):
             self.assertIn(flag, args)
-        self.assertEqual(args[args.index("-volid") + 1], "LINEAGE_PC")
+        self.assertEqual(args[args.index("-volid") + 1], "AITROID_PC")
         self.assertEqual(args[-1], "tree")
 
     def test_system_images_of_4_gib_and_more_fit(self):
@@ -170,7 +170,7 @@ class IsoImageTest(unittest.TestCase):
     def test_esp_image_holds_each_file_at_its_place(self):
         cmds = esp_image_commands(Path("efi.img"), 8 << 20, (("EFI/BOOT/BOOTX64.EFI", Path("shim")),
                                                              ("KEY.der", Path("k"))))
-        self.assertEqual(cmds[0], ["mkfs.vfat", "-C", "-n", "LINEAGE_PC", "efi.img", "8192"])
+        self.assertEqual(cmds[0], ["mkfs.vfat", "-C", "-n", "AITROID_PC", "efi.img", "8192"])
         self.assertIn(["mmd", "-i", "efi.img", "::/EFI", "::/EFI/BOOT"], cmds)
         self.assertIn(["mcopy", "-i", "efi.img", "shim", "::/EFI/BOOT/BOOTX64.EFI"], cmds)
         self.assertIn(["mcopy", "-i", "efi.img", "k", "::/KEY.der"], cmds)
@@ -210,13 +210,13 @@ class LoopbackCfgTest(unittest.TestCase):
     # Multiboot loaders (Ventoy's GRUB2 mode, Super GRUB2, grub's own loopback) boot an ISO file through
     # boot/grub/loopback.cfg with ${iso_path} set; pc-init then finds the file by iso-scan/filename=.
     def test_same_entries_with_the_iso_path(self):
-        cfg = loopback_cfg("lineage")
+        cfg = loopback_cfg("aitroid")
         entries = [e for e in cfg.split("menuentry ")[1:] if "linux " in e]
         self.assertEqual(len(entries), len(BOOT_ENTRIES))
         self.assertTrue(all("iso-scan/filename=${iso_path}" in e for e in entries))
 
     def test_the_plain_menu_has_no_iso_path(self):
-        self.assertNotIn("iso-scan/filename", grub_cfg("lineage"))
+        self.assertNotIn("iso-scan/filename", grub_cfg("aitroid"))
 
 
 class AdbDebugEntryTest(unittest.TestCase):
@@ -224,7 +224,7 @@ class AdbDebugEntryTest(unittest.TestCase):
 
     def test_an_entry_turns_adb_on(self):
         titles = [title for title, args in BOOT_ENTRIES if "androidboot.pc.adb=1" in args]
-        self.assertEqual(titles, ["LineageOS (debug: adb over network)"])
+        self.assertEqual(titles, ["aiTRoiD_OS (debug: adb over network)"])
 
 
 if __name__ == "__main__":

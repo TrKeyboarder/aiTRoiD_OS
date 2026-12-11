@@ -153,7 +153,8 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/rootdir/pc-desktop-gms.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/pc-desktop-gms.xml
 
 # Boot log: the live log as a terminal instead of the boot animation (bootlog/, pc-bootlog.rc).
-PRODUCT_PACKAGES += pc-bootlog pc-prepare
+PRODUCT_PACKAGES += pc-bootlog
+PRODUCT_PACKAGES += pc-prepare
 
 # Base HALs (software implementations from AOSP, as on the x86 emulators).
 PRODUCT_PACKAGES += \

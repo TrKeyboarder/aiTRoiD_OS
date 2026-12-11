@@ -54,24 +54,24 @@ SBAT_HEADER = 'sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/ma
 SBAT_GRUB = 'grub,5,Free Software Foundation,grub,2.12,https://www.gnu.org/software/grub/'
 SBAT_VENDORS = (
     'grub.rh,2,Red Hat,grub2,{version},mailto:secalert@redhat.com',
-    'grub.lineage-pc,1,LineageOS for PCs,grub2,{version},https://github.com/mateusseiboth/android_device_pc_x86_64',
+    'grub.aitroid-pc,1,aiTRoiD_OS,grub2,{version},https://github.com/TrKeyboarder/aiTRoiD_OS',
 )
 
-HELP_TEXT = '''LineageOS for PCs: Secure Boot
+HELP_TEXT = '''aiTRoiD_OS: Secure Boot
 
 English
 With Secure Boot on, the first start from this drive shows a blue screen (MokManager).
 1. Press Enter, then any key within 10 seconds, and choose "Enroll key from disk".
-2. Choose LINEAGE_PC and the file ENROLL_THIS_KEY_IN_MOKMANAGER.der.
+2. Choose AITROID_PC and the file ENROLL_THIS_KEY_IN_MOKMANAGER.der.
 3. Choose "Continue", "Yes" and "Reboot".
-LineageOS starts after the restart. Each computer needs this once.
+aiTRoiD_OS starts after the restart. Each computer needs this once.
 
 Português (Brasil)
 Com a Inicialização Segura (Secure Boot) ativada, o primeiro início por este pendrive mostra uma tela azul (MokManager).
 1. Aperte Enter, depois qualquer tecla em até 10 segundos, e escolha "Enroll key from disk".
-2. Escolha LINEAGE_PC e o arquivo ENROLL_THIS_KEY_IN_MOKMANAGER.der.
+2. Escolha AITROID_PC e o arquivo ENROLL_THIS_KEY_IN_MOKMANAGER.der.
 3. Escolha "Continue", "Yes" e "Reboot".
-O LineageOS inicia depois de reiniciar. Cada computador precisa disso uma vez.
+O aiTRoiD_OS inicia depois de reiniciar. Cada computador precisa disso uma vez.
 '''
 
 MIB = 1 << 20

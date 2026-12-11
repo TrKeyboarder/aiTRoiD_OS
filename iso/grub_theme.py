@@ -3,8 +3,8 @@ theme.txt per text size, all of it for the memdisk built into the signed GRUB (b
 refuses fonts and pictures read from the disk (#203).
 
 Stock GRUB's gfxmenu boot_menu draws its entries in one column (it has no layout property and no columns), so the
-menu here is a vertical list with an icon per entry (the class pc-installd writes on each menuentry: lineage, os,
-windows, settings) and the capybara beside it. A horizontal menu would need a patch to gfxmenu's list component,
+menu here is a vertical list with an icon per entry (the class pc-installd writes on each menuentry: aitroid, os,
+windows, settings) and our aiTRoiD logo beside it. A horizontal menu would need a patch to gfxmenu's list component,
 built into our own GRUB.
 
 Every size of text gets its own theme-<px>.txt: item height and icons grow with the font (gfxmenu only takes
@@ -41,7 +41,7 @@ def theme_path(px):
 
 
 def theme_text(px):
-    """theme-<px>.txt: the boot menu on the right, the capybara on the left, the countdown below."""
+    """theme-<px>.txt: the boot menu on the right, our aiTRoiD logo on the left, the countdown below."""
     font = font_name(px)
     height = px * 2
     icon = px * 3 // 2
@@ -115,7 +115,7 @@ def draw_computer(size):
 
 
 def write_pictures(out, logo):
-    """background.png (the capybara), the entry icons and the highlight slices under out (a theme/ folder)."""
+    """background.png (our aiTRoiD logo), the entry icons and the highlight slices under out (a theme/ folder)."""
     (out / 'icons').mkdir(parents=True, exist_ok=True)
     mascot = Image.open(logo).convert('RGBA')
     left, top, right, bottom = MASCOT_BOX
@@ -127,7 +127,7 @@ def write_pictures(out, logo):
     canvas.save(out / 'background.png', optimize=True)
     small = Image.open(logo).convert('RGBA')
     small.thumbnail((ICON_PX, ICON_PX), Image.LANCZOS)
-    small.save(out / 'icons/lineage.png', optimize=True)
+    small.save(out / 'icons/aitroid.png', optimize=True)
     computer = draw_computer(ICON_PX)
     for name in ('os', 'windows'):
         computer.save(out / f'icons/{name}.png')

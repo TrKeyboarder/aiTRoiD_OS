@@ -1,5 +1,5 @@
 /*
- * pc-init: the initrd's /init for LineageOS installed into a folder.
+ * pc-init: the initrd's /init for aiTRoiD_OS installed into a folder.
  *
  * GRUB loads the kernel and this initrd from the install folder. pc-init finds the partition that
  * holds the folder, mounts the system (system.img through a loop device, or the extracted system/
@@ -8,13 +8,13 @@
  * `init selinux_setup`.
  *
  * Kernel command line:
- *   pc.src=DIR      install folder, relative to the partition root (default: lineage)
+ *   pc.src=DIR      install folder, relative to the partition root (default: aitroid)
  *   pc.live=1       keep user data in RAM (the live ISO)
  *   pc.previous=1   boot the system kept from before the last update (system.old.img / system.old/)
- *   pc.persist=1    with pc.live=1: keep user data in LineageOS/userdata.img on the stick instead of RAM;
+ *   pc.persist=1    with pc.live=1: keep user data in aiTRoiD_OS/userdata.img on the stick instead of RAM;
  *                   the first boot asks its size and creates it
  *   iso-scan/filename=PATH  the live ISO is this file on some partition (multiboot sticks); without it,
- *                   pc-init also looks for our ISO (volume label LINEAGE_PC) at the root and one
+ *                   pc-init also looks for our ISO (volume label AITROID_PC) at the root and one
  *                   folder down of every partition, as Ventoy keeps them
  *   pc.id=ID        only accept a folder holding install-ID.id (written by the installer; the live ISO
  *                   uses pc.id=live), so an installed system and the live USB stick never get mixed up
@@ -56,7 +56,7 @@
 #include <termios.h>
 #include <unistd.h>
 
-#define DEFAULT_SRC "lineage"
+#define DEFAULT_SRC "aitroid"
 #define SRC_MOUNT "/mnt/src"
 #define ISO_MOUNT "/mnt/iso"
 #define ANDROID_ROOT "/android"
@@ -67,11 +67,11 @@
 #define MAX_ADDONS 8
 #define FIND_TRIES 60
 /* The live ISO's boot logs: this folder at the root of the partition holding the ISO. */
-#define LIVE_LOGS "lineage-pc-logs"
+#define LIVE_LOGS "aitroid-logs"
 /* The live ISO's persistent user data (pc.persist=1): an ext4 image in this folder of the same partition.
  * The first boot asks its size, copies in a small empty ext4 (the template build_iso.py puts in the
  * initrd: its non-zero blocks only), grows the file and then the file system, online. */
-#define PERSIST_DIR "LineageOS"
+#define PERSIST_DIR "aiTRoiD_OS"
 #define PERSIST_IMAGE SRC_MOUNT "/" PERSIST_DIR "/userdata.img"
 #define PERSIST_TEMPLATE "/persist/userdata.pcx"
 #define PERSIST_MAGIC "PCX1"
@@ -273,7 +273,7 @@ static int make_plan(const char *root, const struct options *o, struct plan *p)
 
 /* ---- ISO files on a partition (Ventoy and other multiboot sticks) ---------------------- */
 
-#define ISO_LABEL "LINEAGE_PC"
+#define ISO_LABEL "AITROID_PC"
 #define ISO_PVD_OFFSET (16 * 2048)
 #define MAX_ISOS 16
 
@@ -282,7 +282,7 @@ struct iso_list {
 	size_t count;
 };
 
-/* Our ISO: an ISO 9660 primary volume descriptor (sector 16) with the volume label LINEAGE_PC. */
+/* Our ISO: an ISO 9660 primary volume descriptor (sector 16) with the volume label AITROID_PC. */
 static int is_our_iso(const char *path)
 {
 	unsigned char pvd[72];
@@ -1571,7 +1571,7 @@ static void show_first_start_text(int quiet)
 }
 
 #define LOG_STICK_TRIES 2
-#define LOG_STICK_README "Logs of the last boots of LineageOS for PCs. Send this folder to the developer.\n"
+#define LOG_STICK_README "Logs of the last boots of aiTRoiD_OS. Send this folder to the developer.\n"
 
 /* The disk a block device belongs to: its own name, or the parent of a partition. */
 static int disk_of(const char *name, char *disk, size_t len)

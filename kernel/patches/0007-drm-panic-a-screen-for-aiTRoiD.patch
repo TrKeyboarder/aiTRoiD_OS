@@ -94,7 +94,7 @@ index 000000000..1c2f8c612
 @@ -0,0 +1,328 @@
 +/* SPDX-License-Identifier: GPL-2.0 or MIT */
 +/*
-+ * The "pc" panic screen of LineageOS for PCs: what happened in plain words, what is known about it, the
++ * The "pc" panic screen of aiTRoiD_OS: what happened in plain words, what is known about it, the
 + * computer it happened on, the kernel's last messages and, when there is room, a capybara drawn with text.
 + * No picture to decode and no memory to allocate: characters of the kernel's font only.
 + */
@@ -386,7 +386,7 @@ index 000000000..1c2f8c612
 +	static const char * const footer[] = {
 +		"Hold the power button to turn the computer off. Please take a photo of this screen.",
 +		"After the next start, Diagnostics > Logs usually has this log too. Report it at:",
-+		"github.com/mateusseiboth/android_device_pc_x86_64/issues",
++		"github.com/TrKeyboarder/aiTRoiD_OS/issues",
 +	};
 +	/* Too big for the stack; only one panic draws, under the panic lock. */
 +	static struct pc_screen s;

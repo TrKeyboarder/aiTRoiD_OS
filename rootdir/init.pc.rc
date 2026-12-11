@@ -1,4 +1,4 @@
-# LineageOS for PCs (androidboot.hardware=pc).
+# aiTRoiD_OS (androidboot.hardware=pc).
 
 on early-init
     # init.rc clears the kernel's module loader; drivers that load helpers by name need it back

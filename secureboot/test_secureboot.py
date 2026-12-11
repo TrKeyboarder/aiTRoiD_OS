@@ -20,16 +20,16 @@ class KeysDirTest(unittest.TestCase):
     # Every builder signs with their own key pair: the directory comes from the environment, and the
     # default sits next to the source tree, outside any git repository.
     def test_environment_wins(self):
-        self.assertEqual(find_keys_dir({KEYS_ENV: '/k'}, Path('/src/lineage')), Path('/k'))
+        self.assertEqual(find_keys_dir({KEYS_ENV: '/k'}, Path('/src/aitroid')), Path('/k'))
 
     def test_default_is_beside_the_source_tree(self):
-        self.assertEqual(find_keys_dir({}, Path('/src/lineage')), Path('/src/keys'))
+        self.assertEqual(find_keys_dir({}, Path('/src/aitroid')), Path('/src/keys'))
 
     def test_a_build_without_keys_is_refused_with_what_to_do(self):
         with tempfile.TemporaryDirectory() as d:
             make_files(d, [KEY_FILES['cert']])
             with self.assertRaises(SystemExit) as e:
-                require_keys({KEYS_ENV: d}, Path('/src/lineage'))
+                require_keys({KEYS_ENV: d}, Path('/src/aitroid'))
             message = str(e.exception.code)
             self.assertIn(KEY_FILES['key'], message)
             self.assertIn('make_keys.sh', message)
@@ -38,7 +38,7 @@ class KeysDirTest(unittest.TestCase):
     def test_complete_keys_give_every_path(self):
         with tempfile.TemporaryDirectory() as d:
             make_files(d, KEY_FILES.values())
-            keys = require_keys({KEYS_ENV: d}, Path('/src/lineage'))
+            keys = require_keys({KEYS_ENV: d}, Path('/src/aitroid'))
             self.assertEqual(keys['key'], Path(d, KEY_FILES['key']))
             self.assertEqual(keys['der'], Path(d, KEY_FILES['der']))
             self.assertEqual(find_missing(Path(d), KEY_FILES), [])
@@ -50,27 +50,27 @@ class KernelKeyCommandTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             make_files(d, KEY_FILES.values())
             lines = []
-            self.assertEqual(main(['kernel-key', '--top', '/src/lineage'], {KEYS_ENV: d}, lines.append), 0)
+            self.assertEqual(main(['kernel-key', '--top', '/src/aitroid'], {KEYS_ENV: d}, lines.append), 0)
             self.assertEqual(lines, [str(Path(d, KEY_FILES['kernel']))])
 
     def test_refuses_without_keys(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(SystemExit):
-                main(['kernel-key', '--top', '/src/lineage'], {KEYS_ENV: d}, print)
+                main(['kernel-key', '--top', '/src/aitroid'], {KEYS_ENV: d}, print)
 
 
 class ShimDirTest(unittest.TestCase):
     def test_environment_or_the_fetch_script_output(self):
-        self.assertEqual(find_shim_dir({SHIM_ENV: '/s'}, Path('/src/lineage')), Path('/s'))
-        self.assertEqual(find_shim_dir({}, Path('/src/lineage')), Path('/src/lineage/out/secureboot/shim'))
+        self.assertEqual(find_shim_dir({SHIM_ENV: '/s'}, Path('/src/aitroid')), Path('/s'))
+        self.assertEqual(find_shim_dir({}, Path('/src/aitroid')), Path('/src/aitroid/out/secureboot/shim'))
 
     def test_missing_shim_names_the_fetch_script(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(SystemExit) as e:
-                require_shim({SHIM_ENV: d}, Path('/src/lineage'))
+                require_shim({SHIM_ENV: d}, Path('/src/aitroid'))
             self.assertIn('fetch_shim.sh', str(e.exception.code))
             make_files(d, SHIM_FILES.values())
-            self.assertEqual(require_shim({SHIM_ENV: d}, Path('/src/lineage'))['shim'], Path(d, 'shimx64.efi'))
+            self.assertEqual(require_shim({SHIM_ENV: d}, Path('/src/aitroid'))['shim'], Path(d, 'shimx64.efi'))
 
 
 class SbatTest(unittest.TestCase):
@@ -80,7 +80,7 @@ class SbatTest(unittest.TestCase):
                                    'https://github.com/rhboot/shim/blob/main/SBAT.md'])
         self.assertEqual(rows[1][:2], ['grub', '5'])
         self.assertEqual(rows[2][:2], ['grub.rh', '2'])
-        self.assertEqual(rows[3][:2], ['grub.lineage-pc', '1'])
+        self.assertEqual(rows[3][:2], ['grub.aitroid-pc', '1'])
         self.assertTrue(all(len(row) == 6 for row in rows))
         self.assertTrue(sbat_csv('2.12').endswith('\n'))
 
@@ -133,7 +133,7 @@ class HelpTextTest(unittest.TestCase):
 
     def test_names_what_the_screens_show(self):
         # MokManager lists the stick's EFI partition by its label (build_iso.py VOLUME_ID).
-        self.assertEqual(HELP_TEXT.count('LINEAGE_PC'), 2)
+        self.assertEqual(HELP_TEXT.count('AITROID_PC'), 2)
         self.assertEqual(HELP_TEXT.count('10'), 2)
 
 
