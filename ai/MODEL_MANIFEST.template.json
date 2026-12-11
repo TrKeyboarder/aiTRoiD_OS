@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "type": "ai_model",
+  "edition": "microg",
+  "tier": "B",
+  "version": "0.1.0",
+  "engine": "llama.cpp",
+  "engine_min": "b9180",
+  "model": "qwen3.5-0.8b-q4_k_m.gguf",
+  "size": 556000000,
+  "sha256": "REPLACE_WITH_MODEL_SHA256",
+  "context": 2048,
+  "vision": false,
+  "vision_projector": null,
+  "policy_hash": "REPLACE_WITH_ai/POLICY.md_SHA256",
+  "notes": "Model dosyası dahil edilir; manifest, güncelleme paketinin RSA-SHA256 imzasıyla korunur. edition alanı çapraz flashing'i engeller."
+}

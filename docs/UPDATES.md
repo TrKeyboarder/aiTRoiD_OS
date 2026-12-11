@@ -135,3 +135,26 @@ Errors (`ERR` lines, as the rest of the protocol): `not_installed`, `bad_package
 sha256 that does not match), `bad_signature`, `no_certificate` (no `.der` on the ESP), `wrong_flavor`,
 `wrong_base` (a patch for another build: its `build` is not the running system's
 `ro.system.build.date.utc`), `no_room`, `io`.
+
+## AI modeli ve edition (aiTRoiD eki)
+
+`manifest.json` zaten RSA-SHA256 `manifest.sig` ile imzalanıyor ve `flavor` alanı taşıyor.
+aiTRoiD için bu alan **zorunlu** hale gelir: `gapps` ve `microg` paketleri birbirine uygulanamaz
+(`wrong_flavor`). Ayrıca AI model dosyası aynı imzanın kapsamına alınır:
+
+```json
+{
+  "name": "qwen3.5-0.8b-q4_k_m.gguf",
+  "role": "ai_model",
+  "size": 556000000,
+  "sha256": "...",
+  "edition": "microg",
+  "tier": "B",
+  "context": 2048
+}
+```
+
+Üç ardışık başarısız açılışta önceki sisteme otomatik dönüş (GBOS'tan alınan 3 denemeli rollback),
+model dosyası dahil tüm seti kapsar. Model, `/vendor/aitroid/models/` altına kurulur;
+`ai/ai.cfg` içindeki `AI_MODEL` değeri manifest ile doğrulanır. Bkz.
+[`ai/MODEL_MANIFEST.template.json`](../ai/MODEL_MANIFEST.template.json).

@@ -1,4 +1,8 @@
-# aiTRoiD Launcher
+# aiTRoiD Launcher (başarısız deneme — arşiv)
+
+> Bu dizin, `launcher-apk` dalındaki bağımsız HOME uygulamasının tasarım notlarıdır. Proje kararıyla
+> AI bir launcher olarak değil, sistem servisi olarak entegre edilecektir. Bkz.
+> [`docs/AI_MIMARISI.md`](../AI_MIMARISI.md). Aşağıdaki metin referans için korunmuştur.
 
 İlk tasarım, mevcut Launcher3 PC dalının Linux uygulamalarını keşfetme, sabitleme ve çalışma alanı davranışları üzerine kurulur. Özgün yüzeyler Başlat paneli, görev çubuğu ve masaüstü bağlam menüsüdür.
 

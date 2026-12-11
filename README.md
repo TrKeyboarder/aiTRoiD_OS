@@ -4,7 +4,9 @@
 
 **İçinde Yapay Zeka Yaşayan Android–Linux Hibrit Masaüstü İşletim Sistemi**
 
-Android 17 tabanlı bir x86-64 masaüstü projesi. Android ve Linux uygulamaları aynı masaüstünde açılır. aiTRoiD Launcher'ın hedefi, uygulama aramasını, sistem işlemlerini ve asistan görevlerini tek menüde buluşturmak.
+Android 17 tabanlı, kaynaktan derlenen bağımsız bir x86-64 masaüstü ROM'udur. Android ve Linux
+uygulamaları aynı masaüstünde açılır. Hedef, düşük donanımlarda (4 GB RAM / i5-5100U) stabil çalışan,
+cihazın kendi lokalinde bir AI asistan taşıyan bir sistemdir.
 
 | Koyu masaüstü | Açık masaüstü |
 | --- | --- |
@@ -14,9 +16,37 @@ Android 17 tabanlı bir x86-64 masaüstü projesi. Android ve Linux uygulamalar�
 | --- | --- | --- | --- |
 | ![Terminal simgesi](docs/branding/terminal.webp) | ![Ayarlar simgesi](docs/branding/settings.webp) | ![Görüntüleyici simgesi](docs/branding/viewer.webp) | ![Yazıcılar simgesi](docs/branding/printer.webp) |
 
-## aiTRoiD Launcher
+## Sürümler
 
-[Etkileşimli HTML önizlemesi](docs/launcher/index.html) ve [ROM entegrasyon tasarımı](docs/launcher/README.md). Önizleme yerel bir tarayıcıda açıldığında arama, Android / Linux / Sistem filtreleri ve klavye seçimi çalışır. Sonuçlar hedef sistem ekranını gösterir. ROM ve Qwen bağlantısı geliştirme kapsamındadır.
+İki ürün vardır: **GAPPS** (`aitroid_gapps`, Google uygulamaları — builder kendi dosyalarını getirir)
+ve **microG** (`aitroid_microg`, Google uygulaması yok). Güncelleme paketindeki `flavor` alanı
+`gapps` / `microg` değerlerini taşır; çapraz flashing imza ve flavor kontrolüyle engellenir.
+
+## Yerel AI
+
+AI, bir launcher değil, bir **sistem servisidir**: Android + Linux loglarını okur, sistem koruma/takip
+yapar, gerektiğinde uyarır ve **kullanıcı onayıyla** tipli yetki çağrıları gerçekleştirir. Model
+önerir, deterministik politika motoru karar verir ([`ai/POLICY.md`](ai/POLICY.md)).
+Çıkarım tamamen cihazdadır: `llama.cpp` + `Qwen3.5-0.8B` Q4_K_M (~0,53 GB, 2K context).
+Mimari: [`docs/AI_MIMARISI.md`](docs/AI_MIMARISI.md).
+
+Eski `launcher-apk` denemesi başarısız sayılmıştır; belgeleri referans için korunur
+([`docs/launcher/README.md`](docs/launcher/README.md)).
+
+## GBOS'tan alınanlar
+
+İmzalı güncelleme + geri alma genişletmesi, boot-time donanım tespiti, açık Thermal HAL, ISA
+emülasyonu, KernelSU, parmak izi ve sensör/tablet çözümleri kademeli olarak taşınır. Google ikilileri,
+`usb/patched/*` ve sahte attestation **alınmaz**. Ayrıntı:
+[`docs/GBOS_ENTEGRASYON.md`](docs/GBOS_ENTEGRASYON.md).
+
+## Donanım kademeleri
+
+| Kademe | RAM | Model | Context | Vision |
+| --- | --- | --- | --- | --- |
+| A | ≥8 GB | Qwen3.5-2B | 4K | açık |
+| B (hedef) | 4 GB | Qwen3.5-0.8B Q4_K_M | 2K | isteğe bağlı |
+| C | 2 GB | Qwen3-0.6B | 1–2K | kapalı |
 
 ## Upstream cihaz ağacı
 
