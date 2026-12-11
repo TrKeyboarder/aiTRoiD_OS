@@ -48,3 +48,24 @@ bozuluyor; bu ayar `ai/ai.cfg`'te `AI_THINKING=0` olarak sabitlendi.
 4. Daha geniş eval bataryası (20+ prompt, greedy + temp0.7) sonrası v4 kararı:
    ya kimlik oranı ~%35 + 2 epoch ile yeniden eğitim, ya da RAG yeterliyse
    ağırlıklar log şablonuna bırakılır.
+
+## Base model karşılaştırması (genel yetenek kaybı var mı?)
+
+Aynı 6 genel prompt base `Qwen3.5-0.8B` GGUF ile de koşuldu (greedy, thinking kapalı):
+
+| Test | Base | v1 eğitilmiş |
+|---|---|---|
+| G1 sohbet/moral | ❌ döngü ("doğru olduğunu göstermek demektir") | ❌ şablon yansıtması ("Eylem! Bu olayları incele...") |
+| G2 matematik (120-35+48) | ❌ "trend"i yanlışparse etti, çözemedi | ❌ Tanı/Kanıt şablonuna kaçtı, uydurma log satırları |
+| G3 mantık (tavuk/koyun) | ❌ yanlış kurulum (tavuk=1 ayak) | ❌ yanlış cevap (8/2; doğrusu 6/4) |
+| G4 alfabetik sıralama | ✅ doğru | ✅ doğru |
+| G5 çeviri | ⚠️ anlaşılır ama hatalı ("daily systems") | ✅ daha doğru ("system logs were reviewed") |
+| G6 kimlik | ❌ soru yankı döngüsü | ❌ anlamsız tekrar (1999...) |
+
+Yorum: Base 0.8B zaten serbest biçimde zayıf (model kartı: MMLU-Pro 29,7,
+IFEval 52,1). Eğitim; çeviri/sıralama gibi dar becerileri korumuş, akıl
+yürütmede taban zaten tabanda olduğu için ölçülebilir ek kayıp yok. Asıl etki
+**format daralması**: serbest sorulara log şablonuyla cevap verme eğilimi
+(G1/G2). Bu, catastrophic forgetting'den çok şablon aşırı uyumu; çare v4'te
+genel sohbet oranını büyütmek ve/veya AiEngine'da soru tipine göre yönlendirme
+(log şablonu vs serbest+RAG modu) kullanmaktır.
