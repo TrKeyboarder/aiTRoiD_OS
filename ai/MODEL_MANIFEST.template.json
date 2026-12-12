@@ -3,25 +3,43 @@
   "type": "ai_model",
   "edition": "all",
   "tier": "B",
-  "version": "0.1.0",
-  "engine": "llama.cpp",
-  "engine_min": "b9180",
-  "model": "Qwen3.5-0.8B.Q4_K_M.gguf",
-  "size": 547308256,
-  "sha256": "6be86ce4d80312d0cf5da621eaf67aff85f98dca5d1d5da058b0f425ba81d311",
+  "version": "0.2.0",
+  "engine": "mnn",
+  "engine_min": "3.6.2",
+  "model_format": "mnn-int4-hqq",
+  "model": "Qwen3.5-2B-MNN",
+  "size": 1059043482,
+  "sha256": "74ae67e396eb5ca2620e64e8cd0060adf3cf2ebfc694dd89e97a2110b77c4e6e",
   "context": 2048,
   "vision": false,
-  "vision_projector": "Qwen3.5-0.8B.F16-mmproj.gguf",
-  "vision_projector_size": 204986752,
-  "vision_projector_sha256": "cccfdbb1cde88034ff3ac2a58e9419ea003a3bacce0cd1b5b18cd6b196a2a569",
-  "policy_hash": "8b8afc7b4771c5486dff989c802570e8bdc2320cb9973504ebdd2353d2bf0fee",
-  "training": {
-    "method": "Unsloth bf16 LoRA SFT (merged to GGUF)",
-    "data": "train_chatml.jsonl (4730 examples)",
-    "epochs": 1,
-    "steps": 592,
-    "seed": 3407,
-    "cloud": "Kaggle GPU T4 x2"
+  "files": {
+    "llm.mnn": {"size": 2603920, "sha256": "537118e2cd5228c87d05f7e32774625f4087e2cd4b14fc338f960951d695cfcd"},
+    "llm.mnn.weight": {"size": 1059043482, "sha256": "74ae67e396eb5ca2620e64e8cd0060adf3cf2ebfc694dd89e97a2110b77c4e6e"},
+    "tokenizer.mtok": {"size": 7342238, "sha256": "1c4f07daae481c0cd4118495f97ea9a9dd78fdef7867d4e56af76499150ef50b"},
+    "config.json": {"size": 706, "sha256": "ab7bbc21166d66e4d9d4eb8731dd8518ac3afbfa96d23a032c9386a3024d53e2"},
+    "llm_config.json": {"size": 9234, "sha256": "42303f17e20dec8bf4adf81edcc4bd357f839933062c759510a885b3b2593caf", "note": "is_visual=false (Tier B text-only)"}
   },
-  "notes": "Model dosyası repoya girmez; imzalı güncelleme paketiyle /vendor/aitroid/models/ altına kurulur. edition=all: ağırlıklar iki sürümde de aynı, sürüm ayrımı güncelleme paketindeki flavor ile yapılır. Vision projector isteğe bağlıdır (--no-mmproj varsayılan). Çıkarım enable_thinking=false ile koşulmalıdır; aksi halde thinking bloğu cevap bütçesini yiyip şablonu bozuyor (eval: Acer E5-573, i3-5005U, ~12 tok/s, ~0.9 GB RSS)."
+  "vision_projector": {
+    "llm": "visual.mnn",
+    "llm_size": 513744,
+    "llm_sha256": "ca94442d96bef3fe644dcd5a00803a8ee03cc3e3ce7be26f4bf905bd825abea2",
+    "weight": "visual.mnn.weight",
+    "weight_size": 195665066,
+    "weight_sha256": "c9bd9ee865062e83a0cb8bfb4f2ee3c96023be6ab11d4fe1725ee8f5abf58597",
+    "note": "optional; loaded only when vision is enabled"
+  },
+  "policy_hash": "8b8afc7b4771c5486dff989c802570e8bdc2320cb9973504ebdd2353d2bf0fee",
+  "training": null,
+  "source": {
+    "modelscope": "MNN/Qwen3.5-2B-MNN",
+    "huggingface": "taobao-mnn/Qwen3.5-2B-MNN",
+    "base_model": "Qwen/Qwen3.5-2B",
+    "weights": "frozen off-the-shelf HQQ 4-bit (group 64), no in-tree training"
+  },
+  "previous_gguf_model": {
+    "file": "Qwen3.5-0.8B.Q4_K_M.gguf",
+    "sha256": "6be86ce4d80312d0cf5da621eaf67aff85f98dca5d1d5da058b0f425ba81d311",
+    "note": "v1 LoRA-SFT model; kept as log-template specialist fallback (see docs/EVAL_V1_V3.md)"
+  },
+  "notes": "Model files are not committed; they ship in the signed update package under /system/etc/aitroid/model/. edition=all: weights identical for both editions, flavor separation is in the update package. Inference must run with enable_thinking=false (see ai/ai.cfg AI_THINKING=0)."
 }
