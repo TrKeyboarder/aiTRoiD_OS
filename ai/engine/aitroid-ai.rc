@@ -1,0 +1,10 @@
+# aiTRoiD AI engine: native MNN-LLM service. Started on demand by the system
+# (AiEngineManager service / settings), not at boot: it holds ~1 GB of model
+# weights and must not compete with first-boot setup.
+service vendor.aitroid-ai /vendor/bin/aitroid-ai-engine /system/etc/aitroid/model/config.json
+    class late_start
+    user system
+    group system
+    socket aitroid_ai stream 0660 system system
+    disabled
+    oneshot

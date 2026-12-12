@@ -1,0 +1,28 @@
+# aiTRoiD AI engine (ai/engine/): frozen-weight MNN inference service.
+# Least privilege by design: it reads the signed model pack and its own log
+# ring, talks to logd, and nothing else. Action execution stays with the
+# caller (PolicyEngine in the framework service); this domain never writes
+# system state, never opens the network, and never runs shell commands.
+type aitroid_ai, domain;
+type aitroid_ai_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(aitroid_ai)
+
+# /system/etc/aitroid/model (signed model pack, read-only at runtime).
+type aitroid_model_file, file_type, system_file_type;
+allow aitroid_ai aitroid_model_file:dir r_dir_perms;
+allow aitroid_ai aitroid_model_file:file r_file_perms;
+
+# /data/aitroid: the engine's tmp dir, RAG index cache and answer audit log.
+type aitroid_data_file, file_type, data_file_type, core_data_file_type;
+allow aitroid_ai aitroid_data_file:dir create_dir_perms;
+allow aitroid_ai aitroid_data_file:file create_file_perms;
+
+# Its control socket (init creates it; the app side connects).
+type aitroid_ai_socket, file_type;
+allow aitroid_ai aitroid_ai_socket:unix_stream_socket { read write getattr getopt setopt shutdown listen accept };
+allow aitroid_ai aitroid_ai_socket:sock_file { read write getattr unlink };
+allow aitroid_ai self:unix_stream_socket { create_stream_socket_perms };
+
+# logd: the engine's own diagnostics go to logcat like every daemon's.
+allow aitroid_ai logd:unix_stream_socket connectto;
+allow aitroid_ai self:process sigchld;

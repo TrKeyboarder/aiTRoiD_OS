@@ -1,0 +1,24 @@
+// aiTRoiD AI engine service (native, MNN-LLM based).
+// STATUS: experimental — not yet wired into device.mk PRODUCT_PACKAGES.
+// external/MNN has no upstream Android.bp (CMake only); its AOSP build rules
+// (libMNN + libllm for x86_64, flatbuffers codegen, backend selection) land
+// with the first full ROM build iteration. Until then this module is parsed
+// but not selected, so the ROM build stays green without it.
+// Host-side verification (same MNN 3.6.2 sources, Linux x86_64): llm_demo
+// builds and runs (~7 tok/s for Qwen3.5-2B-MNN on the eval laptop).
+cc_binary {
+    name: "aitroid-ai-engine",
+    vendor: true,
+    cpp_std: "c++20",
+    srcs: ["AiEngine.cpp"],
+    local_include_dirs: [
+        "../../../external/MNN/include",
+        "../../../external/MNN/transformers/llm/engine/include",
+    ],
+    // TODO(first ROM build): link the MNN targets once external/MNN gains a
+    // Soong build (libMNN + libllm for x86_64 with the CPU weight-dequant GEMM).
+    shared_libs: [
+        "liblog",
+    ],
+    init_rc: ["aitroid-ai.rc"],
+}

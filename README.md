@@ -35,7 +35,7 @@ koruma, takip ve asistan yetenekleriyle yöneten bir masaüstüdür.
 
 ```
 log kaynakları → maskeleme + kategorileme → JSONL halka tampon
-      → RAG + donanım/güç bağlamı → llama.cpp / Qwen3.5-0.8B Q4_K_M
+      → RAG + donanım/güç bağlamı → MNN / Qwen3.5-2B-MNN (INT4, eğitimsiz dondurulmuş ağırlık)
       → öneri → deterministik politika motoru → kullanıcı onayı → tipli capability API
 ```
 
@@ -48,7 +48,7 @@ Ayrıntılar: [AI mimarisi](docs/AI_MIMARISI.md), [yetki katmanları](ai/POLICY.
 | Kademe | RAM | Model | Bağlam | Vision |
 | --- | --- | --- | --- | --- |
 | A | ≥ 8 GB | Qwen3.5-2B | 4K | açık |
-| B (hedef) | 4 GB | Qwen3.5-0.8B Q4_K_M | 2K | isteğe bağlı |
+| B (hedef) | 4 GB | Qwen3.5-2B-MNN INT4 | 2K | isteğe bağlı |
 | C | 2 GB | Qwen3-0.6B | 1–2K | kapalı |
 
 ## Derleme

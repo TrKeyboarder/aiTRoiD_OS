@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Least-privilege permissions for the (future) AiEngine privileged app.
+     Tier 0 (read-only) is the default grant; Tier 1 overlays and Tier 2
+     settings writes are requested per-feature behind user consent, and
+     Tier 3 actions never go through this app (they go through PcRoot/rootd
+     with biometric confirmation). See ai/POLICY.md. -->
+<permissions>
+    <privapp-permissions package="org.lineageos.aitroidai">
+        <permission name="android.permission.READ_LOGS" />
+        <permission name="android.permission.PACKAGE_USAGE_STATS" />
+        <permission name="android.permission.QUERY_ALL_PACKAGES" />
+        <permission name="android.permission.POST_NOTIFICATIONS" />
+        <permission name="android.permission.FOREGROUND_SERVICE" />
+    </privapp-permissions>
+</permissions>
