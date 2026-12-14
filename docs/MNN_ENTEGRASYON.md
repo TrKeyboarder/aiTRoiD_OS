@@ -74,3 +74,17 @@ statik binary + model + selftest init servisi enjekte edildi).
 3. AiEngineManager (framework tarafı) + RAG dizinleme (BM25 ilk sürüm).
 4. Gerçek QEMU/virtio-gpu ortamında masaüstü boot + selftest'in
    boot_completed üzerinden de çalıştığını doğrula.
+
+## Madde 1 güncellemesi: MCP broker + AiAccess (aynı gece)
+
+- `ai/broker/mcp_broker.cpp`: token korumalı, yalnızca 127.0.0.1'de dinleyen
+  MCP broker prototipi (`tools/list`, `get_device_info`, `read_logs`,
+  `policy_check`, `open_app`). Host'ta doğrulandı: tokensız istek 401,
+  Tier 3 kararı `requires_biometric`, yasak yol reddi, kuyruk okuma.
+- Aynı broker statik (musl) derlenip VM guest'inde koşuldu: liste, cihaz
+  bilgisi ve Tier 3 kararı serial konsoldan birebir alındı. Guest notu:
+  `get_device_info` cpu/mem alanları guest /proc ayrıştırıcısında boş
+  döndü (biçim farkı) — Android tarafında düzeltilecek küçük iş.
+- `ai/access/`: AiAccessService Java iskeleti + manifest + erişilebilirlik
+  tanımı + ön-etkinleştirme provisioning notu. Henüz derlenmedi (SDK yok);
+  ilk ROM derlemesinde doğrulanacak.

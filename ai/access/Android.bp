@@ -1,0 +1,12 @@
+// aiTRoiD AI accessibility bridge (privileged system app).
+// STATUS: experimental — not yet wired into PRODUCT_PACKAGES. First ROM
+// build will confirm the module graph (platform certificate, privapp flow).
+android_app {
+    name: "AiAccess",
+    srcs: ["AiAccessService.java"],
+    manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
+    certificate: "platform",
+    privileged: true,
+    platform_apis: true,
+}
