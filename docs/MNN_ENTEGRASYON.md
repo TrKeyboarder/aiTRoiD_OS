@@ -88,3 +88,31 @@ statik binary + model + selftest init servisi enjekte edildi).
 - `ai/access/`: AiAccessService Java iskeleti + manifest + erişilebilirlik
   tanımı + ön-etkinleştirme provisioning notu. Henüz derlenmedi (SDK yok);
   ilk ROM derlemesinde doğrulanacak.
+
+## Madde 2 ön testi (GAPPS ISO, aynı gece) — masaüstü boot açıldı
+
+Önceki "masaüstü boot yapılamadı" maddesi GAPPS ISO ile çözüldü:
+eksik olan imaj değil, QEMU tarafıydı. `qemu-system-modules-opengl`
++ `libva2`/`libva-drm2` paketleri indirildi, modüller tek dizinde
+birleştirildi; boot artık `virtio-vga-gl` + `egl-headless`/SDL-GL ile:
+kernel logunda `sys.boot_completed=1` (176. sn), bootanim normal
+bitti, SurfaceFlinger çökme döngüsü yok. Kontrol (GL'siz
+`virtio-gpu-pci`) aynı çökme döngüsünü verdi: sorun grafik cihazında.
+
+- **GAPPS vs microG boyut farkı:** GAPPS `system.img` EROFS (LZ4,
+  özgün boyut 5,14 GB → diskte 2,65 GB, oran %51,6, 22.046 dosya);
+  microG `system.img` ham ext4 (4,89 GB, ~67 MB boş). Uygulama
+  sayıları aynı (app 18/18, priv-app 36/36); fark içerik kaybı
+  değil sıkıştırma. **Sonuç:** GAPPS repack'inde debugfs yolu yok,
+  `mkfs.erofs` ile yeniden derleme gerekir.
+- **adb kanalı:** `androidboot.pc.adb=1` ile TCP 5555 açılıyor
+  (init.pc.rc'deki GRUB "adb over network" girişi); onay sonrası
+  shell çalıştı (Android 17, tek ekran displayId=0, 1280x800).
+  QEMU `screendump` GL scanout'ta "no surface" veriyor; görsel
+  doğrulama `adb screencap` ile alındı (kurulum sihirbazı).
+- **Sanal ekran shell'den açılamıyor (beklenen):**
+  `cmd display create-virtual-display` yok ("Unknown command");
+  `am start --display 1` shell uid'sinden SecurityException.
+  Madde 2'nin mekanizması bu yüzden AiAccess'in sistem seviyesinde
+  olması şart — gerçek sanal ekran testi, AiAccess APK'sı derlenip
+  EROFS'a gömüldükten sonra yapılacak.
