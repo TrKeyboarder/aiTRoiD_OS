@@ -42,6 +42,13 @@ not a hard minimum. A full Android build can require hundreds of GiB.
    default `out/target/product/pc_x86_64/system.img`; build the intended flavor immediately
    before packaging it.
 
+## Manifest and hardware profiles
+
+The local manifest dependency audit is in [MANIFEST_AUDIT.md](MANIFEST_AUDIT.md). It identifies
+which hardware projects can be separated safely and which currently have hard build-time
+dependencies. No manifest project is excluded yet; the default checkout retains the current
+hardware coverage until profile switches and build checks are implemented.
+
 ## Deliberate non-optimizations
 
 The manager does not automatically run `repo sync`, prune source projects, enable ccache,
