@@ -369,7 +369,7 @@ def persist_template(work, destination):
 
     zero = bytes(PERSIST_BLOCK)
 
-    def append_run(scan, payload, output, begin, end):
+    def append_run(payload, output, begin, end):
         output.write(struct.pack('<QI', begin, end - begin))
         payload.seek(begin)
         remaining = end - begin
@@ -386,12 +386,12 @@ def persist_template(work, destination):
         for off in range(0, PERSIST_FS_BYTES, PERSIST_BLOCK):
             is_data = scan.read(PERSIST_BLOCK) != zero
             if runs_start is not None and (not is_data or off - runs_start >= PERSIST_RECORD_MAX):
-                append_run(scan, payload, output, runs_start, off)
+                append_run(payload, output, runs_start, off)
                 runs_start = None
             if is_data and runs_start is None:
                 runs_start = off
         if runs_start is not None:
-            append_run(scan, payload, output, runs_start, PERSIST_FS_BYTES)
+            append_run(payload, output, runs_start, PERSIST_FS_BYTES)
         output.write(struct.pack('<QI', 0, 0))
 
     img.unlink()
