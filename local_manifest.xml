@@ -7,7 +7,8 @@
   <remote name="microg" fetch="https://github.com/lineageos4microg" />
 
   <!-- Proje kimliği: aiTRoiD_OS bağımsız bir işletim sistemi projesidir. Kendi cihaz ağacı ve
-       seçilmiş platform bileşenleri bu manifest ile bağlanır; harici kaynaklar teknik bağımlılıklardır. -->
+       seçilmiş platform bileşenleri bu manifest ile bağlanır; harici kaynaklar teknik bağımlılıklardır.
+       Aşağıdaki tekil kütüphane/sürücü fork'ları aiTRoiD_OS'un kendisinin fork olduğu anlamına gelmez. -->
 
   <!-- drm_hwcomposer that opens every DRM card that exists (UEFI: simpledrm was card0, the GPU is card1). -->
   <remove-project name="platform/external/drm_hwcomposer" />
