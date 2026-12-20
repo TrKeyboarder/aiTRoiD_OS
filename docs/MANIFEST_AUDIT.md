@@ -39,8 +39,8 @@ These are part of the current base product and must remain in the default profil
 | `external/SamsungGalaxyBook12` | Its Android.bp is added by the patch helper; `device.mk` adds `pc-oled-brightness` only when that Android.bp exists. | Yes, for builds that do not target Galaxy Book 12. | Put the project in a `galaxybook` group; keep the existing wildcard guard. |
 | `external/libcamera-upstream` | Both BoardConfig and device product make it conditional on the source tree existing. It enables the IPU6/SoftISP camera stack. | Yes, if IPU6 camera support is not requested. | Put it in a `ipu6-camera` group. Keep `aospext` in core because Mesa still needs it. |
 | `external/broadcom-wl` | `kernel/build_wl.sh` consumes its patches. The parent kernel script already supports `KERNEL_WL=0`; the license copy is wildcard-based. | Yes, when Broadcom STA devices are not needed. | Put it in a `broadcom-wl` group and make the profile set `KERNEL_WL=0`. |
-| `external/linux-surface` | `kernel/build_kernel.sh` currently requires 12 Surface patch sets and fails if any is missing. | No. | Add an explicit Surface feature switch around patch application, then test generic and Surface kernel configurations. |
-| `external/iptsd` | `device.mk` unconditionally packages `iptsd`, `iptsd-check-device`, presets and service files. | No. | Guard the complete package set on source availability or a product feature flag; verify non-Surface boot and Surface touch. |
+| `external/linux-surface` | Supplies the 12 Surface patch sets used by the kernel build. | Yes, with `--profile generic`. | The kernel script now supports `KERNEL_SURFACE=0`; the full profile still requires all 12 patch sets. |
+| `external/iptsd` | Supplies the IPTS touch service and presets. | Yes, with `--profile generic`. | Product packages and Type Cover helpers are now gated by `PC_ENABLE_SURFACE`; the full profile keeps them enabled. |
 | `vendor/partner_gms` | Used by the microG edition when `WITH_GMS != true`; the GApps product skips its product include. | Only for a GApps-only checkout. | Add an edition-aware sync profile; do not remove it from the default microG profile. |
 | `external/intel-media-driver`, `system/desktop/cros-codecs` | Added for Intel VA-API / desktop video support. | Not yet. | Trace all package and Soong references and add a tested software-video fallback before making either optional. |
 
@@ -58,10 +58,10 @@ source pins.
 
 ## Safe profile design
 
-The manifest now assigns additive group labels to the three safe candidates:
-`galaxybook`, `ipu6-camera`, and `broadcom-wl`. None is marked `notdefault`, so the normal
-default sync still includes all three and retains current hardware coverage. The labels only
-make them individually excludable in a deliberately selected lightweight sync.
+The manifest now assigns additive group labels to four hardware groups:
+`surface`, `galaxybook`, `ipu6-camera`, and `broadcom-wl`. None is marked `notdefault`,
+so the normal default sync still includes all four and retains current hardware coverage. The
+labels only make them excludable in a deliberately selected generic checkout.
 
 The manifest can retain the complete hardware-support default while offering smaller explicit
 profiles. A project assigned an additional feature group still belongs to the implicit `default`
@@ -80,16 +80,18 @@ worktrees must be a separate, explicit operation.
 ## Recommended implementation order
 
 1. Add the three safe feature groups: `galaxybook`, `ipu6-camera`, and `broadcom-wl`.
-2. Extend the build manager with named `full` and `generic` profiles. Keep `full` as the
-   default; make `generic` use the safe group exclusions and set `KERNEL_WL=0`.
-3. Add a Surface feature switch and make IPTS product packages conditional. Only then add
-   `surface` as an excludable group.
+2. The build manager now exposes `full` and `generic` profiles. `full` is the default;
+   `generic` disables Surface, Galaxy Book 12, IPU6, Broadcom WL, FaceTime HD and VD55G0 builds.
+3. The Surface kernel patch switch and IPTS/Type Cover product gates are implemented. The
+   `surface` manifest group is now available for fresh generic checkouts.
 4. Audit Intel video packages and the complete app dependency graph before defining more groups.
 5. Validate both profiles on a real checkout: `repo list`, product package resolution, kernel
    patch application, Soong/Ninja dependency resolution, and boot/device smoke tests.
 
 ## Validation status
 
-This is a source-level dependency audit. No repo sync, Soong build, kernel build, ISO build, or
-hardware test was run as part of this audit. The local Aki environment bootstrap could not be
-loaded in this session, so the repository was inspected through the connected GitHub source view.
+The profile switches and manifest groups have been inspected at source level. No repo sync,
+Soong build, kernel build, ISO build, shell syntax check, Python compile check, or hardware test
+was run in this session. The local Aki environment bootstrap could not be loaded, so repository
+changes were made through the connected GitHub source view. Full-profile and generic-profile
+builds still need validation on a real Android checkout.
