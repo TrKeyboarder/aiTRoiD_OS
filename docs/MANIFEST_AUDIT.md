@@ -58,6 +58,11 @@ source pins.
 
 ## Safe profile design
 
+The manifest now assigns additive group labels to the three safe candidates:
+`galaxybook`, `ipu6-camera`, and `broadcom-wl`. None is marked `notdefault`, so the normal
+default sync still includes all three and retains current hardware coverage. The labels only
+make them individually excludable in a deliberately selected lightweight sync.
+
 The manifest can retain the complete hardware-support default while offering smaller explicit
 profiles. A project assigned an additional feature group still belongs to the implicit `default`
 group unless it is marked `notdefault`. Therefore a lightweight sync can use an exclusion list
