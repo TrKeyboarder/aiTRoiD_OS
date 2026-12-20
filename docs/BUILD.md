@@ -72,9 +72,8 @@ hardware coverage until profile switches and build checks are implemented.
 ## Deliberate non-optimizations
 
 The manager does not automatically run `repo sync`, prune source projects, enable ccache,
-delete intermediate files, or disable optional hardware drivers. Those operations can change
-the source graph, invalidate incremental outputs, consume extra storage, or remove hardware
-support. They need separate dependency and measurement work before being automated.
+or delete intermediate files. Hardware-specific features are disabled only when the user
+explicitly selects `--profile generic`; the default `full` profile preserves them.
 
 The final ISO size is not a proxy for build workspace size: the source checkout, compiler
 toolchains and intermediate object files remain necessary even when the release image is small.
