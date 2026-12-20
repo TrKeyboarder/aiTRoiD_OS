@@ -8,7 +8,7 @@ The source tree is a full LineageOS checkout. This repository is the PC device t
 ```sh
 python3 device/pc/pc_x86_64/tools/aitroid-build doctor
 python3 device/pc/pc_x86_64/tools/aitroid-build kernel
-python3 device/pc/pc_x86_64/tools/aitroid-build module PcTerminal
+python3 device/pc/pc_x86_64/tools/aitroid-build module pc-bootlog
 python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
 python3 device/pc/pc_x86_64/tools/aitroid-build iso out/aitroid-test.iso
 python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor microg
