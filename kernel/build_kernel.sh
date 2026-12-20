@@ -18,7 +18,7 @@ REQUIRED=${KERNEL_ANDROID_BASE:-$TOP/kernel/configs/b/android-6.12/android-base.
 # Pick a conservative parallelism from the memory actually available to this build.
 # A kernel compile job can use well over 1 GiB; reserve room for the linker, OS and other tools.
 # Cgroup limits matter in containers even when the host reports much more RAM.
-CPU_COUNT=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
+CPU_COUNT=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
 MEM_AVAILABLE_KB=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo)
 [[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
 CGROUP_AVAILABLE_KB=
