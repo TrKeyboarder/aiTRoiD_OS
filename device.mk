@@ -65,9 +65,9 @@ PRODUCT_VENDOR_PROPERTIES += debug.mesa.nouveau.use.zink=false
 # and init restarts the PC with "netbpfload-missing" (#94, #118). 10 s only matters when the node is late.
 PRODUCT_VENDOR_PROPERTIES += apexd.config.dm_create.timeout=10000
 
-# Media codecs through the AIDL Codec2 HAL, the only one the media.swcodec APEX registers. The framework
-# picks HIDL unless told otherwise, finds no store, and is left with the in-process AAC decoder: no video
-# decoder at all (YouTube: "There was a problem while playing").
+# Media codecs use AIDL: the PC GPU codec store (IComponentStore/pc) is an AIDL service, and the
+# media.swcodec APEX registers Google's software codecs as IComponentStore/software. The framework
+# enumerates both; software codecs remain available when no supported GPU decoder is found.
 PRODUCT_VENDOR_PROPERTIES += media.c2.hal.selection=aidl
 # Video on the GPU's video engine (codec2/): the service lists what the GPU's driver does, next to the
 # software codecs.
