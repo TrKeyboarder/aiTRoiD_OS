@@ -1,6 +1,8 @@
 # Build strategy
 
-The source tree is a full LineageOS checkout. This repository is the PC device tree at
+The build workspace is an Android platform source checkout assembled for aiTRoiD_OS. The
+`lineage-24.0` ref is the current Android compatibility/source baseline only; it does not define
+aiTRoiD_OS as a fork or determine its project identity. The aiTRoiD_OS PC device tree is at
 `device/pc/pc_x86_64`; run the build manager from the checkout root.
 
 ## Commands
