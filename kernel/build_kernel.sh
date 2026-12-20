@@ -50,6 +50,8 @@ if [[ -n ${KERNEL_JOBS:-} ]]; then
 else
     JOBS=$AUTO_JOBS
 fi
+# Pass the same resource cap to every out-of-tree driver build invoked below.
+export KERNEL_JOBS=$JOBS
 echo "kernel: using $JOBS build job(s) (available memory: $((MEM_AVAILABLE_KB / 1024)) MiB; CPUs: $CPU_COUNT)"
 # Who built it, as /proc/version and Settings > About show it: the builder's git name as a user name
 # (no spaces, lower case), on "lineage-pc".
