@@ -6,6 +6,7 @@ on:
       - "tools/aitroid-build"
       - "BoardConfig.mk"
       - "device.mk"
+      - "codec2/**"
       - "iso/**"
       - "kernel/**"
       - "patches/apply.sh"
@@ -69,9 +70,15 @@ jobs:
 
           board = Path("BoardConfig.mk").read_text()
           product = Path("device.mk").read_text()
+          render_nodes = Path("codec2/service/PcRenderNodes.cpp").read_text()
+          render_header = Path("codec2/service/PcRenderNodes.h").read_text()
           assert "PC_ENABLE_IPU6_CAMERA ?= true" in board
           assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in board
           assert "ifeq ($(PC_ENABLE_SURFACE),true)" in product
           assert "ifeq ($(PC_ENABLE_GALAXYBOOK),true)" in product
           assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in product
+          assert 'opendir("/dev/dri")' in render_nodes
+          assert 'kRenderPrefix[] = "renderD"' in render_nodes
+          assert "kFirstRenderMinor" not in render_nodes
+          assert "renderD128..135" not in render_header
           PY
