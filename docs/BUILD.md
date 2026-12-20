@@ -1,0 +1,52 @@
+# Build strategy
+
+The source tree is a full LineageOS checkout. This repository is the PC device tree at
+`device/pc/pc_x86_64`; run the build manager from the checkout root.
+
+## Commands
+
+```sh
+python3 device/pc/pc_x86_64/tools/aitroid-build doctor
+python3 device/pc/pc_x86_64/tools/aitroid-build kernel
+python3 device/pc/pc_x86_64/tools/aitroid-build module PcTerminal
+python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
+python3 device/pc/pc_x86_64/tools/aitroid-build iso out/aitroid-test.iso
+python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor microg
+```
+
+- `doctor`: reports available RAM, CPU threads, free disk space, required host tools and existing output trees.
+- `kernel`: runs the existing kernel build script and preserves its incremental object directory.
+- `module NAME`: selects the product with `lunch` and asks Soong/Ninja to build only that module.
+- `system`: builds the selected complete Android product.
+- `iso`: packages the already-built kernel and raw `system.img`; it does not rebuild Android.
+- `release`: runs kernel, full Android product and ISO packaging in sequence.
+
+The default product is `aitroid_microg-userdebug`. Use `--flavor gapps` to select
+`aitroid_gapps-userdebug`. Android build parallelism is capped conservatively at roughly one
+job per 3 GiB of currently available memory, bounded by online CPU threads. Pass `--jobs N`
+to override it for `module`, `system` or `release`. The kernel script independently uses
+available RAM, cgroup limits and CPU count; `KERNEL_JOBS=N` or `kernel --jobs N` overrides
+that calculation.
+
+## Incremental-build rules
+
+1. Do not run `make clean`, `m clean`, or delete `out/` during normal development.
+2. Keep the Android `out/` tree and `out/kernel-pc` between builds. Ninja and Kbuild use these
+   directories for dependency tracking and incremental compilation.
+3. Use `module NAME` for a localized Android change. Use `kernel` for kernel-only changes.
+   Use `iso` when only the boot image or packaging inputs changed.
+4. Use `system` only when framework, product, vendor, policy or other Android image contents
+   need rebuilding. A kernel-only change does not require a complete Android build.
+5. Keep the selected flavor consistent when building and packaging. The ISO command uses the
+   default `out/target/product/pc_x86_64/system.img`; build the intended flavor immediately
+   before packaging it.
+
+## Deliberate non-optimizations
+
+The manager does not automatically run `repo sync`, prune source projects, enable ccache,
+delete intermediate files, or disable optional hardware drivers. Those operations can change
+the source graph, invalidate incremental outputs, consume extra storage, or remove hardware
+support. They need separate dependency and measurement work before being automated.
+
+The final ISO size is not a proxy for build workspace size: the source checkout, compiler
+toolchains and intermediate object files remain necessary even when the release image is small.
