@@ -32,7 +32,7 @@ For a **new generic checkout**, select the manifest groups before the first sync
 
 ```sh
 repo init --groups=default,-surface,-galaxybook,-ipu6-camera,-broadcom-wl
-repo sync -c --optimized-fetch --prune -j2
+repo sync --optimized-fetch --prune -j2
 ```
 
 Use the normal manifest URL and branch arguments from your existing checkout when running
