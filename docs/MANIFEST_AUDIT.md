@@ -53,8 +53,8 @@ These do not currently add manifest projects:
 - Surface Pro 9 VD55G0 is cloned at a pinned commit by `kernel/build_vd55g0.sh`.
   `KERNEL_VD55G0=0` skips it.
 
-Their download/build switches should be exposed by the build profile rather than changing their
-source pins.
+The `generic` profile now sets `KERNEL_FACETIMEHD=0` and `KERNEL_VD55G0=0`, avoiding
+their clone/build steps without changing pinned source revisions.
 
 ## Safe profile design
 
