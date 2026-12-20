@@ -133,7 +133,7 @@ def doctor(top: Path) -> int:
     print(f"Disk total  : {disk.total / (1024 ** 3):.1f} GiB")
     required = ("repo", "git", "python3", "make", "awk")
     packaging = ("xorriso", "mke2fs", "cc", "cpio", "grub2-mkimage", "grub2-mkfont",
-                 "mkfs.vfat", "mcopy", "mmd", "objcopy", "sbsign", "sbverify", "depmod")
+                 "mkfs.vfat", "mcopy", "mmd", "objcopy", "sbsign", "sbverify", "depmod", "openssl")
     missing = []
     print("Required host tools:")
     for name in required:
