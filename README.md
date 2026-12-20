@@ -54,6 +54,7 @@ Ayrıntılar: [AI mimarisi](docs/AI_MIMARISI.md), [yetki katmanları](ai/POLICY.
 ## Derleme
 
 ```sh
+# Android 17 uyumlu platform kaynaklarını indirir; bu, aiTRoiD_OS'un proje kökeni değil teknik kaynak tabanıdır.
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
 curl -o .repo/local_manifests/aitroid.xml \
@@ -90,8 +91,7 @@ Mevcut checkout'ta bu seçim önceden indirilmiş kaynakları silmez.
 Komutlar mevcut `out/` ve kernel çıktılarını silmez; günlük geliştirmede `make clean`
 veya `rm -rf out` çalıştırılmaz. Ayrıntılar: [Derleme mimarisi](docs/BUILD.md).
 
-`local_manifest.xml` cihaz ağacını bu fork'a gösterir; diğer bileşenler kademeli olarak kendi
-fork'larımıza geçirilir.
+`local_manifest.xml`, aiTRoiD_OS'un kendi PC cihaz ağacını ve seçilmiş platform bileşenlerini Android kaynak ağacına bağlar. Harici projeler teknik bağımlılıklardır; aiTRoiD_OS'un ürün kimliğini veya proje soyunu belirlemez.
 
 ## Güncelleme
 
@@ -108,7 +108,4 @@ imanın kapsamındadır.
 
 ## Köken ve lisans
 
-Teknik temel LineageOS 24.0 ve LineageOS for PCs cihaz ağacından gelir; bağımlı projeler
-`local_manifest.xml` içinde listelenir. Bu repo, upstream belgeleri birebir kopyalamaz; kendi
-anlatımımızı ve kararlarımızı yukarıdaki belgelerde tutarız. Kaynak kodu Apache-2.0 (ayrıca belirtilen
-bileşenler kendi lisanslarına tabidir).
+aiTRoiD_OS bağımsız bir işletim sistemi projesidir. Android uygulama uyumluluğu, donanım desteği ve derleme altyapısı için mevcut açık kaynak Android bileşenlerinden ve seçilmiş PC platform projelerinden yararlanır. Bu teknik kaynakların kullanılması projeyi LineageOS, Android-x86 veya başka bir projenin çatalı yapmaz. Bağımlı projeler ve lisansları `local_manifest.xml` içinde izlenir. aiTRoiD_OS'un mimari kararları, entegrasyonları ve ürün yol haritası bu projeye aittir. Kaynak kodu Apache-2.0 (ayrıca belirtilen bileşenler kendi lisanslarına tabidir).
