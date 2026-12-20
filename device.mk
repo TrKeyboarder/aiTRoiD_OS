@@ -260,10 +260,11 @@ PRODUCT_PACKAGES += \
     pc-radios.sh \
     pc-oled.sh \
     android.hardware.bluetooth-service.default
-# Brightness of the Samsung Galaxy Book 12's OLED panel (lights/pc-oled.sh): the tool is our fork of Teetoow's
-# (external/SamsungGalaxyBook12, patches/apply.sh adds its Android.bp), built when that project is in the tree.
+# Brightness of the Samsung Galaxy Book 12's OLED panel (lights/pc-oled.sh).
+ifeq ($(PC_ENABLE_GALAXYBOOK),true)
 ifneq ($(wildcard external/SamsungGalaxyBook12/Android.bp),)
 PRODUCT_PACKAGES += pc-oled-brightness
+endif
 endif
 PRODUCT_VENDOR_PROPERTIES += \
     wifi.interface=wlan0 \
@@ -329,22 +330,18 @@ APPLE_KBD_PRODUCTS := 0223 0224 0225 0230 0231 0232 0236 0237 0238 023f 0240 024
 PRODUCT_COPY_FILES += $(foreach id,$(APPLE_KBD_PRODUCTS),\
     device/pc/pc_x86_64/touch/idc/apple-kbd-backlight.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_05ac_Product_$(id).idc)
 
-# Touch screens and pens of Surface devices with Intel IPTS: iptsd (external/iptsd, our fork of
-# linux-surface's) turns the raw data of the kernel's IPTS and ITHC drivers into touches through uinput.
-# pc-iptsd.sh finds the touch screen's hidraw node at boot (touch/); other PCs skip it.
+# Surface-only input helpers. Generic PCs omit IPTS/Type Cover services and their source dependency.
+ifeq ($(PC_ENABLE_SURFACE),true)
 PRODUCT_PACKAGES += \
     pc-iptsd.sh \
     pc-iptsd.rc \
     iptsd \
     iptsd-check-device \
     iptsd.conf \
-    iptsd-presets
-
-# The Surface Go 2's Type Cover touchpad back in touchpad mode when it is left as a mouse (touch/pc-typecover.sh,
-# #238); other PCs skip it.
-PRODUCT_PACKAGES += \
+    iptsd-presets \
     pc-typecover.sh \
     pc-typecover.rc
+endif
 
 # Cameras: USB webcams through the external camera HAL.
 PRODUCT_PACKAGES += android.hardware.camera.provider-V1-external-service
