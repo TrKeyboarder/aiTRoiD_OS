@@ -78,56 +78,87 @@ for patch in "$HERE"/patches/*.patch; do
     git -C "$SRC" apply "$patch"
 done
 
-# Microsoft Surface support from linux-surface (external/linux-surface, our fork of
-# github.com/linux-surface/linux-surface), its patch sets for this kernel version: the IPTS and ITHC
-# touch screens, Marvell Wi-Fi and Bluetooth quirks, the Surface Aggregator's RTC and devices, buttons,
-# Type Cover, shutdown and GPE quirks. They act on Surface hardware only. Left out: secureboot (its NX
-# revert does nothing with CONFIG_EFI_DXE_MEM_ATTRIBUTES, and Android does not hibernate) and cameras
-# (no camera HAL for IPU3, and it changes ACPI device enumeration on every PC).
-SURFACE=${KERNEL_SURFACE_PATCHES:-$TOP/external/linux-surface/patches/7.2}
-SURFACE_SETS=(surface3 mwifiex ath10k ipts ithc surface-sam surface-sam-over-hid surface-button
-    surface-typecover surface-shutdown surface-gpe amd-gpio hid-surface)
-SURFACE_FILES=()
-for set in "${SURFACE_SETS[@]}"; do
-    found=("$SURFACE"/[0-9][0-9][0-9][0-9]-"$set".patch)
-    [[ -f ${found[0]} ]] || { echo "build_kernel: no linux-surface patch set $set in $SURFACE" >&2; exit 1; }
-    SURFACE_FILES+=("${found[0]}")
-done
-surface_series() { cat "${SURFACE_FILES[@]}"; }
-# Upstream's copy of each file the series touches, with the whole series on top, in folder $1. Later
-# sets change lines earlier ones changed, which `git apply --reverse --check` cannot follow: the series
-# counts as applied when the source tree's files match these. Our own patches touch none of these files.
-surface_expected() {
-    local file
-    surface_series | git apply --numstat | cut -f3 | sort -u | while read -r file; do
-        git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null || continue
-        mkdir -p "$1/$(dirname "$file")"
-        git -C "$SRC" show "HEAD:$file" > "$1/$file"
+SURFACE_ENABLED=${KERNEL_SURFACE:-1}
+[[ $SURFACE_ENABLED == 0 || $SURFACE_ENABLED == 1 ]] || { echo "KERNEL_SURFACE must be 0 or 1" >&2; exit 2; }
+if [[ $SURFACE_ENABLED == 1 ]]; then
+    # Microsoft Surface support from linux-surface (external/linux-surface, our fork of
+    # github.com/linux-surface/linux-surface), its patch sets for this kernel version: the IPTS and ITHC
+    # touch screens, Marvell Wi-Fi and Bluetooth quirks, the Surface Aggregator's RTC and devices, buttons,
+    # Type Cover, shutdown and GPE quirks. They act on Surface hardware only. Left out: secureboot (its NX
+    # revert does nothing with CONFIG_EFI_DXE_MEM_ATTRIBUTES, and Android does not hibernate) and cameras
+    # (no camera HAL for IPU3, and it changes ACPI device enumeration on every PC).
+    SURFACE=${KERNEL_SURFACE_PATCHES:-$TOP/external/linux-surface/patches/7.2}
+    SURFACE_SETS=(surface3 mwifiex ath10k ipts ithc surface-sam surface-sam-over-hid surface-button
+        surface-typecover surface-shutdown surface-gpe amd-gpio hid-surface)
+    SURFACE_FILES=()
+    for set in "${SURFACE_SETS[@]}"; do
+        found=("$SURFACE"/[0-9][0-9][0-9][0-9]-"$set".patch)
+        [[ -f ${found[0]} ]] || { echo "build_kernel: no linux-surface patch set $set in $SURFACE" >&2; exit 1; }
+        SURFACE_FILES+=("${found[0]}")
     done
-    surface_series | (cd "$1" && GIT_CEILING_DIRECTORIES=$(dirname "$1") git apply --whitespace=nowarn)
-}
-surface_applied() {
-    local file
-    while read -r file; do
-        cmp -s "$1/$file" "$SRC/$file" || return 1
-    done < <(cd "$1" && find . -type f)
-}
-# Our fixes to files the Surface series adds (kernel/patches-on-surface/*.patch): they cannot go with
-# kernel/patches (those apply first). They come off before the series is checked, and go back on after it.
-ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
-for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
-    git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
-        git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
-done
-EXPECTED=$OUT/surface-patched
-rm -rf "$EXPECTED"
-mkdir -p "$EXPECTED"
-surface_expected "$EXPECTED"
-surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
-rm -rf "$EXPECTED"
-for patch in "${ON_SURFACE[@]}"; do
-    git -C "$SRC" apply "$patch"
-done
+    surface_series() { cat "${SURFACE_FILES[@]}"; }
+    # Upstream's copy of each file the series touches, with the whole series on top, in folder $1. Later
+    # sets change lines earlier ones changed, which `git apply --reverse --check` cannot follow: the series
+    # counts as applied when the source tree's files match these. Our own patches touch none of these files.
+    surface_expected() {
+        local file
+        surface_series | git apply --numstat | cut -f3 | sort -u | while read -r file; do
+            git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null || continue
+            mkdir -p "$1/$(dirname "$file")"
+            git -C "$SRC" show "HEAD:$file" > "$1/$file"
+        done
+        surface_series | (cd "$1" && GIT_CEILING_DIRECTORIES=$(dirname "$1") git apply --whitespace=nowarn)
+    }
+    surface_applied() {
+        local file
+        while read -r file; do
+            cmp -s "$1/$file" "$SRC/$file" || return 1
+        done < <(cd "$1" && find . -type f)
+    }
+    # Our fixes to files the Surface series adds (kernel/patches-on-surface/*.patch): they cannot go with
+    # kernel/patches (those apply first). They come off before the series is checked, and go back on after it.
+    ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
+    for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
+        git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
+            git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
+    done
+    EXPECTED=$OUT/surface-patched
+    rm -rf "$EXPECTED"
+    mkdir -p "$EXPECTED"
+    surface_expected "$EXPECTED"
+    surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
+    rm -rf "$EXPECTED"
+    for patch in "${ON_SURFACE[@]}"; do
+        git -C "$SRC" apply "$patch"
+    done
+else
+    echo "kernel: Surface patch sets disabled (KERNEL_SURFACE=0)"
+    # Remove our Surface-only follow-up patches if a previous full-profile build left them applied.
+    ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
+    for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
+        git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
+            git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
+    done
+    # Restore files touched by the upstream Surface series to the kernel checkout's HEAD.
+    SURFACE=${KERNEL_SURFACE_PATCHES:-$TOP/external/linux-surface/patches/7.2}
+    if [[ -d $SURFACE ]]; then
+        SURFACE_SETS=(surface3 mwifiex ath10k ipts ithc surface-sam surface-sam-over-hid surface-button
+            surface-typecover surface-shutdown surface-gpe amd-gpio hid-surface)
+        SURFACE_FILES=()
+        for set in "${SURFACE_SETS[@]}"; do
+            found=("$SURFACE"/[0-9][0-9][0-9][0-9]-"$set".patch)
+            [[ -f ${found[0]} ]] || { echo "build_kernel: no linux-surface patch set $set in $SURFACE" >&2; exit 1; }
+            SURFACE_FILES+=("${found[0]}")
+        done
+        cat "${SURFACE_FILES[@]}" | git apply --numstat | cut -f3 | sort -u | while read -r file; do
+            if git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null; then
+                git -C "$SRC" checkout -q HEAD -- "$file"
+            else
+                rm -f "$SRC/$file"
+            fi
+        done
+    fi
+fi
 python3 "$HERE/kconfig.py" signing "$OUT/signing.config" "$SIGNING_KEY"
 # Tuning fragments (kernel/config.d/*.config, in name order), after pc.config: one file per change, so
 # each one can be measured and reverted on its own.
