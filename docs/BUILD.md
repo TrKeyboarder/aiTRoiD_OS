@@ -26,7 +26,8 @@ The default product is `aitroid_microg-userdebug`. Use `--flavor gapps` to selec
 job per 3 GiB of currently available memory, bounded by the CPU quota and cpuset exposed by cgroups. Pass `--jobs N`
 to override it for `module`, `system` or `release`. The kernel script independently uses
 available RAM, cgroup limits and CPU count; `KERNEL_JOBS=N` or `kernel --jobs N` overrides
-that calculation.
+that calculation. The doctor command flags less than 150 GiB free as low headroom; this is a warning,
+not a hard minimum. A full Android build can require hundreds of GiB.
 
 ## Incremental-build rules
 
