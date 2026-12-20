@@ -23,7 +23,7 @@ python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor
 
 The default product is `aitroid_microg-userdebug`. Use `--flavor gapps` to select
 `aitroid_gapps-userdebug`. Android build parallelism is capped conservatively at roughly one
-job per 3 GiB of currently available memory, bounded by online CPU threads. Pass `--jobs N`
+job per 3 GiB of currently available memory, bounded by the CPU quota and cpuset exposed by cgroups. Pass `--jobs N`
 to override it for `module`, `system` or `release`. The kernel script independently uses
 available RAM, cgroup limits and CPU count; `KERNEL_JOBS=N` or `kernel --jobs N` overrides
 that calculation.
