@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- LineageOS for PCs: projects on top of lineage-24.0 -->
+<!-- aiTRoiD_OS: independent Android/Linux PC OS assembled over an Android 17-compatible source baseline. -->
 <manifest>
   <remote name="pc" fetch="https://github.com/mateusseiboth" />
   <remote name="aitroid" fetch="https://github.com/TrKeyboarder" />
   <remote name="mnn-alibaba" fetch="https://github.com/alibaba" />
   <remote name="microg" fetch="https://github.com/lineageos4microg" />
 
-  <!-- Bağımsızlık: cihaz ağacı artık aiTRoiD_OS fork'unu gösterir. Diğer pc fork'ları
-       kademeli olarak aitroid remote'una geçirilecek (bkz. docs/GBOS_ENTEGRASYON.md). -->
+  <!-- Proje kimliği: aiTRoiD_OS bağımsız bir işletim sistemi projesidir. Kendi cihaz ağacı ve
+       seçilmiş platform bileşenleri bu manifest ile bağlanır; harici kaynaklar teknik bağımlılıklardır. -->
 
   <!-- drm_hwcomposer that opens every DRM card that exists (UEFI: simpledrm was card0, the GPU is card1). -->
   <remove-project name="platform/external/drm_hwcomposer" />
