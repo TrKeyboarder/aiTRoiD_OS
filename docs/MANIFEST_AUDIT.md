@@ -56,6 +56,9 @@ These do not currently add manifest projects:
 The `generic` profile now sets `KERNEL_FACETIMEHD=0` and `KERNEL_VD55G0=0`, avoiding
 their clone/build steps without changing pinned source revisions.
 
+The patch applicator also skips patch directories for these optional hardware projects when the
+project checkout is absent, while still failing for a missing required patch target.
+
 ## Safe profile design
 
 The manifest now assigns additive group labels to four hardware groups:
