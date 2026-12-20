@@ -1,3 +1,7 @@
+# Default to the complete hardware set for direct lunch/m builds; the build manager overrides these per profile.
+PC_ENABLE_SURFACE ?= true
+PC_ENABLE_GALAXYBOOK ?= true
+
 # Hardware-independent pieces of the PC build. Drivers, HALs and init come in later steps.
 PRODUCT_CHARACTERISTICS := desktop
 PRODUCT_USE_DYNAMIC_PARTITION_SIZE := true
