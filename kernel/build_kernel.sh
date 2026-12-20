@@ -19,6 +19,45 @@ REQUIRED=${KERNEL_ANDROID_BASE:-$TOP/kernel/configs/b/android-6.12/android-base.
 # A kernel compile job can use well over 1 GiB; reserve room for the linker, OS and other tools.
 # Cgroup limits matter in containers even when the host reports much more RAM.
 CPU_COUNT=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+# nproc respects CPU affinity on many hosts, but not every cgroup CPU quota. Apply quota limits explicitly.
+if [[ -r /sys/fs/cgroup/cpu.max ]]; then
+    read -r CPU_QUOTA CPU_PERIOD < /sys/fs/cgroup/cpu.max
+    if [[ $CPU_QUOTA =~ ^[0-9]+$ && $CPU_PERIOD =~ ^[1-9][0-9]*$ ]]; then
+        QUOTA_CPUS=$((CPU_QUOTA / CPU_PERIOD))
+        (( QUOTA_CPUS < 1 )) && QUOTA_CPUS=1
+        (( QUOTA_CPUS < CPU_COUNT )) && CPU_COUNT=$QUOTA_CPUS
+    fi
+elif [[ -r /sys/fs/cgroup/cpu/cpu.cfs_quota_us && -r /sys/fs/cgroup/cpu/cpu.cfs_period_us ]]; then
+    CPU_QUOTA=$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)
+    CPU_PERIOD=$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)
+    if [[ $CPU_QUOTA =~ ^[1-9][0-9]*$ && $CPU_PERIOD =~ ^[1-9][0-9]*$ ]]; then
+        QUOTA_CPUS=$((CPU_QUOTA / CPU_PERIOD))
+        (( QUOTA_CPUS < 1 )) && QUOTA_CPUS=1
+        (( QUOTA_CPUS < CPU_COUNT )) && CPU_COUNT=$QUOTA_CPUS
+    fi
+fi
+# Also respect an explicit cpuset when the container has fewer CPUs assigned than the host.
+for CPUSET_FILE in /sys/fs/cgroup/cpuset.cpus.effective /sys/fs/cgroup/cpuset/cpuset.cpus; do
+    [[ -r $CPUSET_FILE ]] || continue
+    CPUSET=$(cat "$CPUSET_FILE")
+    [[ -n $CPUSET ]] || continue
+    CPUSET_COUNT=0
+    IFS=',' read -ra CPU_RANGES <<< "$CPUSET"
+    for CPU_RANGE in "${CPU_RANGES[@]}"; do
+        if [[ $CPU_RANGE =~ ^([0-9]+)-([0-9]+)$ ]]; then
+            CPUSET_COUNT=$((CPUSET_COUNT + BASH_REMATCH[2] - BASH_REMATCH[1] + 1))
+        elif [[ $CPU_RANGE =~ ^[0-9]+$ ]]; then
+            CPUSET_COUNT=$((CPUSET_COUNT + 1))
+        else
+            CPUSET_COUNT=0
+            break
+        fi
+    done
+    if (( CPUSET_COUNT > 0 && CPUSET_COUNT < CPU_COUNT )); then
+        CPU_COUNT=$CPUSET_COUNT
+    fi
+    break
+done
 MEM_AVAILABLE_KB=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo)
 [[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
 CGROUP_AVAILABLE_KB=
