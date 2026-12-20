@@ -2,12 +2,12 @@
 """Resource-aware build entry point for aiTRoiD_OS.
 
 Run from anywhere inside the source checkout:
-  python3 tools/aitroid-build doctor
-  python3 tools/aitroid-build kernel
-  python3 tools/aitroid-build module PcTerminal
-  python3 tools/aitroid-build system --flavor microg
-  python3 tools/aitroid-build iso out/aitroid-test.iso
-  python3 tools/aitroid-build release out/aitroid.iso
+  python3 device/pc/pc_x86_64/tools/aitroid-build doctor
+  python3 device/pc/pc_x86_64/tools/aitroid-build kernel
+  python3 device/pc/pc_x86_64/tools/aitroid-build module PcTerminal
+  python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
+  python3 device/pc/pc_x86_64/tools/aitroid-build iso out/aitroid-test.iso
+  python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso
 
 The tool never cleans or deletes build outputs. Incremental output trees are preserved.
 """
@@ -20,7 +20,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEVICE = Path(__file__).resolve().parents[1]\n\nFLAVORS = {
+DEVICE = Path(__file__).resolve().parents[1]
+
+FLAVORS = {
     "microg": "aitroid_microg-userdebug",
     "gapps": "aitroid_gapps-userdebug",
 }
