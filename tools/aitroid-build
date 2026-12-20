@@ -160,6 +160,7 @@ def main() -> int:
         return 0
 
     def build_iso(output: Path, kernel_path: Path | None = None, system_path: Path | None = None) -> None:
+        output.parent.mkdir(parents=True, exist_ok=True)
         command = ["python3", str(DEVICE / "iso/build_iso.py"), str(output)]
         if kernel_path:
             command += ["--kernel", str(kernel_path)]
