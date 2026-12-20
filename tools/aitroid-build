@@ -151,8 +151,8 @@ def doctor(top: Path) -> int:
         print(f"{relative:36}: {'present' if path.exists() else 'not created'}")
     if memory < 3 * 1024 * 1024:
         print("WARNING: less than 3 GiB available; full Android builds are likely to be unstable.")
-    if disk.free < 80 * (1024 ** 3):
-        print("WARNING: less than 80 GiB free; a complete Android build may run out of disk space.")
+    if disk.free < 150 * (1024 ** 3):
+        print("CAUTION: less than 150 GiB free; a full Android build can require hundreds of GiB.")
     return 1 if missing else 0
 
 
