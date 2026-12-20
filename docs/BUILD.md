@@ -12,6 +12,9 @@ python3 device/pc/pc_x86_64/tools/aitroid-build module pc-bootlog
 python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
 python3 device/pc/pc_x86_64/tools/aitroid-build iso out/aitroid-test.iso
 python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor microg
+python3 device/pc/pc_x86_64/tools/aitroid-build kernel --profile generic
+python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg --profile generic
+python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid-generic.iso --flavor microg --profile generic
 ```
 
 - `doctor`: reports available RAM, CPU threads, free disk space, required host tools and existing output trees.
@@ -19,7 +22,24 @@ python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor
 - `module NAME`: selects the product with `lunch` and asks Soong/Ninja to build only that module.
 - `system`: builds the selected complete Android product.
 - `iso`: packages the already-built kernel and raw `system.img`; it does not rebuild Android.
-- `release`: runs kernel, full Android product and ISO packaging in sequence.
+- `release`: runs kernel, Android product and ISO packaging in sequence.
+- `--profile full` (default): keeps Surface/IPTS, Galaxy Book 12 OLED, Intel IPU6 camera,
+  Broadcom WL, FaceTime HD and VD55G0 support enabled.
+- `--profile generic`: disables those hardware-specific integrations at kernel/product build time.
+  Generic builds still retain USB webcam support and the common PC desktop stack.
+
+For a **new generic checkout**, select the manifest groups before the first sync:
+
+```sh
+repo init --groups=default,-surface,-galaxybook,-ipu6-camera,-broadcom-wl
+repo sync -c --optimized-fetch --prune -j2
+```
+
+Use the normal manifest URL and branch arguments from your existing checkout when running
+`repo init`; the line above shows only the group filter. Do not add `--no-tags`: MNN and
+libcamera revisions are tag-pinned. The profile flags do not remove already-downloaded projects.
+For an existing full checkout, they skip building those components but reclaim no source-tree
+disk space. To save download/storage space, use the group filter on a fresh checkout.
 
 The default product is `aitroid_microg-userdebug`. Use `--flavor gapps` to select
 `aitroid_gapps-userdebug`. Android build parallelism is capped conservatively at roughly one
