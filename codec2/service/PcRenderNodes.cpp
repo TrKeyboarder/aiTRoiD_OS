@@ -8,10 +8,12 @@
 #include <cutils/properties.h>
 
 #include <dirent.h>
+#include <fstream>
 #include <stdlib.h>
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace android::pc {
