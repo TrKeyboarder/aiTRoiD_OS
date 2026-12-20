@@ -21,19 +21,23 @@ REQUIRED=${KERNEL_ANDROID_BASE:-$TOP/kernel/configs/b/android-6.12/android-base.
 CPU_COUNT=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
 MEM_AVAILABLE_KB=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo)
 [[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
-CGROUP_LIMIT_KB=
+CGROUP_AVAILABLE_KB=
 if [[ -r /sys/fs/cgroup/memory.max ]]; then
     CGROUP_MAX=$(cat /sys/fs/cgroup/memory.max)
-    if [[ $CGROUP_MAX =~ ^[0-9]+$ ]]; then CGROUP_LIMIT_KB=$((CGROUP_MAX / 1024)); fi
+    CGROUP_CURRENT=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
+    if [[ $CGROUP_MAX =~ ^[0-9]+$ && $CGROUP_CURRENT =~ ^[0-9]+$ ]]; then
+        CGROUP_AVAILABLE_KB=$(((CGROUP_MAX - CGROUP_CURRENT) / 1024))
+    fi
 elif [[ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]]; then
     CGROUP_MAX=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
+    CGROUP_CURRENT=$(cat /sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null || echo 0)
     # Ignore the effectively-unlimited sentinel used by cgroup v1.
-    if [[ $CGROUP_MAX =~ ^[0-9]+$ ]] && (( CGROUP_MAX < 9223372036854771712 )); then
-        CGROUP_LIMIT_KB=$((CGROUP_MAX / 1024))
+    if [[ $CGROUP_MAX =~ ^[0-9]+$ && $CGROUP_CURRENT =~ ^[0-9]+$ ]] && (( CGROUP_MAX < 9223372036854771712 )); then
+        CGROUP_AVAILABLE_KB=$(((CGROUP_MAX - CGROUP_CURRENT) / 1024))
     fi
 fi
-if [[ -n $CGROUP_LIMIT_KB ]] && (( CGROUP_LIMIT_KB < MEM_AVAILABLE_KB )); then
-    MEM_AVAILABLE_KB=$CGROUP_LIMIT_KB
+if [[ -n $CGROUP_AVAILABLE_KB ]] && (( CGROUP_AVAILABLE_KB < MEM_AVAILABLE_KB )); then
+    MEM_AVAILABLE_KB=$CGROUP_AVAILABLE_KB
 fi
 AUTO_JOBS=$((MEM_AVAILABLE_KB / 3145728)) # one job per 3 GiB available, rounded down
 (( AUTO_JOBS < 1 )) && AUTO_JOBS=1
