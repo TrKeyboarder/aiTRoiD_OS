@@ -61,10 +61,29 @@ curl -o .repo/local_manifests/aitroid.xml \
 repo sync
 device/pc/pc_x86_64/patches/apply.sh
 
-. build/envsetup.sh
-lunch aitroid_microg-userdebug     # veya aitroid_gapps-userdebug
-m
+# Kaynak ağacını ve derleme makinesini kontrol et
+python3 tools/aitroid-build doctor
+
+# Sadece kernel; artımlı çıktı korunur
+python3 tools/aitroid-build kernel
+
+# Tek bir Soong modülü
+python3 tools/aitroid-build module PcTerminal
+
+# Tam Android ürünü (varsayılan microG; --flavor gapps seçilebilir)
+python3 tools/aitroid-build system --flavor microg
+
+# Var olan kernel + system.img ile ISO paketle
+python3 tools/aitroid-build iso out/aitroid-test.iso
+
+# Tam sürüm: kernel → Android → ISO
+python3 tools/aitroid-build release out/aitroid.iso --flavor microg
 ```
+
+Derleme yöneticisi CPU/RAM durumuna göre muhafazakâr paralellik seçer; `--jobs N` ile
+manuel sınır verilebilir. Kernel tarafında `KERNEL_JOBS=N` de kullanılabilir.
+Komutlar mevcut `out/` ve kernel çıktılarını silmez; günlük geliştirmede `make clean`
+veya `rm -rf out` çalıştırılmaz. Ayrıntılar: [Derleme mimarisi](docs/BUILD.md).
 
 `local_manifest.xml` cihaz ağacını bu fork'a gösterir; diğer bileşenler kademeli olarak kendi
 fork'larımıza geçirilir.
