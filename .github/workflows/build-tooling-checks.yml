@@ -16,6 +16,9 @@ on:
       - "build/**"
     paths:
       - "tools/aitroid-build"
+      - "BoardConfig.mk"
+      - "device.mk"
+      - "iso/**"
       - "kernel/**"
       - "patches/apply.sh"
       - "local_manifest.xml"
