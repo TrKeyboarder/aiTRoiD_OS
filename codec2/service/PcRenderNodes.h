@@ -43,8 +43,8 @@ std::string readDriverName(const char *node);
 bool isHwDecodeHeldBack(const char *node);
 
 /*
- * The first of /dev/dri/renderD128..135 the probe accepts, or nothing. TODO: with two GPUs the
- * component and gralloc may pick different ones, and the buffers then cannot be imported.
+ * The first numerically ordered render node in /dev/dri accepted by the probe, or nothing. With
+ * two GPUs the component and gralloc may pick different ones; buffer import then needs validation.
  */
 std::optional<PcRenderNode> findRenderNode(const PcNodeProbe &probe);
 
