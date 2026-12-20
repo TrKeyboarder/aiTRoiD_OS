@@ -27,6 +27,32 @@ FLAVORS = {
     "gapps": "aitroid_gapps-userdebug",
 }
 
+PROFILES = ("full", "generic")
+
+
+def profile_environment(profile: str) -> dict[str, str]:
+    if profile == "full":
+        return {
+            "PC_ENABLE_SURFACE": "true",
+            "PC_ENABLE_GALAXYBOOK": "true",
+            "PC_ENABLE_IPU6_CAMERA": "true",
+            "KERNEL_SURFACE": "1",
+            "KERNEL_WL": "1",
+            "KERNEL_FACETIMEHD": "1",
+            "KERNEL_VD55G0": "1",
+        }
+    if profile == "generic":
+        return {
+            "PC_ENABLE_SURFACE": "false",
+            "PC_ENABLE_GALAXYBOOK": "false",
+            "PC_ENABLE_IPU6_CAMERA": "false",
+            "KERNEL_SURFACE": "0",
+            "KERNEL_WL": "0",
+            "KERNEL_FACETIMEHD": "0",
+            "KERNEL_VD55G0": "0",
+        }
+    raise ValueError(f"unknown hardware profile: {profile}")
+
 
 def find_top(start: Path) -> Path:
     for candidate in (start, *start.parents):
@@ -105,8 +131,9 @@ def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> 
     subprocess.run(command, cwd=cwd, env=env, check=True)
 
 
-def android_build(top: Path, flavor: str, target: str | None, jobs: int) -> None:
+def android_build(top: Path, flavor: str, target: str | None, jobs: int, profile: str) -> None:
     env = os.environ.copy()
+    env.update(profile_environment(profile))
     env["AITROID_BUILD_JOBS"] = str(jobs)
     # envsetup defines lunch and m as shell functions; run them in one controlled Bash process.
     script = (
@@ -165,15 +192,18 @@ def main() -> int:
     sub.add_parser("doctor", help="inspect build host resources and checkout")
 
     kernel = sub.add_parser("kernel", help="incrementally build kernel and configured external drivers")
+    kernel.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
     kernel.add_argument("--jobs", type=int, help="override KERNEL_JOBS for this invocation")
 
     module = sub.add_parser("module", help="build one Android Soong module")
     module.add_argument("name", help="Soong module name")
     module.add_argument("--flavor", choices=FLAVORS, default="microg")
+    module.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
     module.add_argument("--jobs", type=int, help="parallel build jobs")
 
     system = sub.add_parser("system", help="build the selected complete Android product")
     system.add_argument("--flavor", choices=FLAVORS, default="microg")
+    system.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
     system.add_argument("--jobs", type=int, help="parallel build jobs")
 
     iso = sub.add_parser("iso", help="package an existing kernel and system.img into an ISO")
@@ -184,6 +214,7 @@ def main() -> int:
     release = sub.add_parser("release", help="build kernel, Android product and final ISO")
     release.add_argument("output", type=Path)
     release.add_argument("--flavor", choices=FLAVORS, default="microg")
+    release.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
     release.add_argument("--jobs", type=int, help="parallel Android build jobs")
 
     args = parser.parse_args()
@@ -194,6 +225,7 @@ def main() -> int:
 
     if args.command == "kernel":
         env = os.environ.copy()
+        env.update(profile_environment(args.profile))
         if args.jobs is not None:
             if args.jobs < 1:
                 parser.error("--jobs must be >= 1")
@@ -205,7 +237,7 @@ def main() -> int:
         jobs = args.jobs if args.jobs is not None else recommended_jobs()
         if jobs < 1:
             parser.error("--jobs must be >= 1")
-        android_build(top, args.flavor, args.name if args.command == "module" else None, jobs)
+        android_build(top, args.flavor, args.name if args.command == "module" else None, jobs, args.profile)
         return 0
 
     def build_iso(output: Path, kernel_path: Path | None = None, system_path: Path | None = None) -> None:
@@ -225,8 +257,10 @@ def main() -> int:
         jobs = args.jobs if args.jobs is not None else recommended_jobs()
         if jobs < 1:
             parser.error("--jobs must be >= 1")
-        run(["bash", str(DEVICE / "kernel/build_kernel.sh"), "all"], cwd=top)
-        android_build(top, args.flavor, None, jobs)
+        kernel_env = os.environ.copy()
+        kernel_env.update(profile_environment(args.profile))
+        run(["bash", str(DEVICE / "kernel/build_kernel.sh"), "all"], cwd=top, env=kernel_env)
+        android_build(top, args.flavor, None, jobs, args.profile)
         build_iso(args.output.resolve())
         return 0
 
