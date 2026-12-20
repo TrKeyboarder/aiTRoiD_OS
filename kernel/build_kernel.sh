@@ -15,7 +15,35 @@ SRC=${KERNEL_SRC:-$TOP/kernel/pc}
 OUT=${KERNEL_OUT:-$TOP/out/kernel-pc}
 CLANG=${KERNEL_CLANG:-$TOP/prebuilts/clang/host/linux-x86/clang-r596125/bin}
 REQUIRED=${KERNEL_ANDROID_BASE:-$TOP/kernel/configs/b/android-6.12/android-base.config}
-JOBS=${KERNEL_JOBS:-$(nproc)}
+# Pick a conservative parallelism from the memory actually available to this build.
+# A kernel compile job can use well over 1 GiB; reserve room for the linker, OS and other tools.
+# Cgroup limits matter in containers even when the host reports much more RAM.
+CPU_COUNT=$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc)
+MEM_AVAILABLE_KB=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo)
+[[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
+CGROUP_LIMIT_KB=
+if [[ -r /sys/fs/cgroup/memory.max ]]; then
+    CGROUP_MAX=$(cat /sys/fs/cgroup/memory.max)
+    if [[ $CGROUP_MAX =~ ^[0-9]+$ ]]; then CGROUP_LIMIT_KB=$((CGROUP_MAX / 1024)); fi
+elif [[ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]]; then
+    CGROUP_MAX=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
+    # Ignore the effectively-unlimited sentinel used by cgroup v1.
+    if [[ $CGROUP_MAX =~ ^[0-9]+$ ]] && (( CGROUP_MAX < 9223372036854771712 )); then
+        CGROUP_LIMIT_KB=$((CGROUP_MAX / 1024))
+    fi
+fi
+if [[ -n $CGROUP_LIMIT_KB ]] && (( CGROUP_LIMIT_KB < MEM_AVAILABLE_KB )); then
+    MEM_AVAILABLE_KB=$CGROUP_LIMIT_KB
+fi
+AUTO_JOBS=$((MEM_AVAILABLE_KB / 3145728)) # one job per 3 GiB available, rounded down
+(( AUTO_JOBS < 1 )) && AUTO_JOBS=1
+(( AUTO_JOBS > CPU_COUNT )) && AUTO_JOBS=$CPU_COUNT
+if [[ -n ${KERNEL_JOBS:-} ]]; then
+    [[ $KERNEL_JOBS =~ ^[1-9][0-9]*$ ]] || { echo "KERNEL_JOBS must be a positive integer" >&2; exit 2; }
+    JOBS=$KERNEL_JOBS
+else
+    JOBS=$AUTO_JOBS
+fi
 # Who built it, as /proc/version and Settings > About show it: the builder's git name as a user name
 # (no spaces, lower case), on "lineage-pc".
 export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-$( (git config user.name || id -un) | tr -d ' ' | tr '[:upper:]' '[:lower:]')}
