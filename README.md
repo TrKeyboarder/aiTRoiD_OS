@@ -68,7 +68,7 @@ python3 device/pc/pc_x86_64/tools/aitroid-build doctor
 python3 device/pc/pc_x86_64/tools/aitroid-build kernel
 
 # Tek bir Soong modülü
-python3 device/pc/pc_x86_64/tools/aitroid-build module PcTerminal
+python3 device/pc/pc_x86_64/tools/aitroid-build module pc-bootlog
 
 # Tam Android ürünü (varsayılan microG; --flavor gapps seçilebilir)
 python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
