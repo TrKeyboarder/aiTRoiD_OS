@@ -65,8 +65,8 @@
   <project path="packages/apps/PcTerminal" name="android_packages_apps_PcTerminal" remote="pc" revision="lineage-24.0" />
   <!-- Surface devices (forks of linux-surface/linux-surface and linux-surface/iptsd): the kernel takes
        some of its patches (kernel/build_kernel.sh); iptsd turns the IPTS touch screen's data into touch. -->
-  <project path="external/linux-surface" name="linux-surface" remote="pc" revision="master" />
-  <project path="external/iptsd" name="iptsd" remote="pc" revision="lineage-pc" />
+  <project path="external/linux-surface" name="linux-surface" remote="pc" revision="master" groups="surface" />
+  <project path="external/iptsd" name="iptsd" remote="pc" revision="lineage-pc" groups="surface" />
   <!-- Samsung Galaxy Book 12 (SM-W720): the OLED panel takes its brightness through DisplayPort AUX writes. Our fork of
        Teetoow's SamsungGalaxyBook12 (Aurelien Croc); patches/external/SamsungGalaxyBook12 adds its Android.bp. -->
   <project path="external/SamsungGalaxyBook12" name="SamsungGalaxyBook12" remote="pc" revision="main" groups="galaxybook" />
