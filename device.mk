@@ -358,6 +358,7 @@ PRODUCT_COPY_FILES += \
 # Cameras behind an Intel IPU6 (#130): libcamera's camera HAL (BoardConfig.mk builds it with aospext) behind LineageOS'
 # AIDL provider for camera HAL modules (ICameraProvider/internal/0), which loads camera.<ro.hardware.camera>.so.
 # libcamera-cam is libcamera's cam tool, for testing from a root shell with the provider stopped.
+ifeq ($(PC_ENABLE_IPU6_CAMERA),true)
 ifneq ($(wildcard external/libcamera-upstream/meson.build),)
 PRODUCT_PACKAGES += \
     android.hardware.camera.provider-service.lineage \
@@ -374,6 +375,7 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov5693.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov5693.yaml \
     device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov13858.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov13858.yaml \
     external/libcamera-upstream/src/ipa/softisp/data/uncalibrated.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/uncalibrated.yaml
+endif
 endif
 
 # Installer, run from the live ISO: the PcInstaller app and its root service (packages/apps/PcInstaller).
