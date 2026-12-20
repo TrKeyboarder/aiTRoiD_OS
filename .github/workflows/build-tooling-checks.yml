@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "tools/aitroid-build"
+      - "BoardConfig.mk"
+      - "device.mk"
+      - "iso/**"
       - "kernel/**"
       - "patches/apply.sh"
       - "local_manifest.xml"
@@ -46,7 +49,9 @@ jobs:
       - name: Verify hardware profile defaults and exclusions
         run: |
           python3 - <<'PY'
+          from pathlib import Path
           import runpy
+
           env = runpy.run_path("tools/aitroid-build", run_name="aitroid_build_checks")
           full = env["profile_environment"]("full")
           generic = env["profile_environment"]("generic")
@@ -58,4 +63,12 @@ jobs:
           assert generic["KERNEL_WL"] == "0"
           assert generic["KERNEL_FACETIMEHD"] == "0"
           assert generic["KERNEL_VD55G0"] == "0"
+
+          board = Path("BoardConfig.mk").read_text()
+          product = Path("device.mk").read_text()
+          assert "PC_ENABLE_IPU6_CAMERA ?= true" in board
+          assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in board
+          assert "ifeq ($(PC_ENABLE_SURFACE),true)" in product
+          assert "ifeq ($(PC_ENABLE_GALAXYBOOK),true)" in product
+          assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in product
           PY
