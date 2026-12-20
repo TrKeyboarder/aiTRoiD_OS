@@ -27,6 +27,7 @@ if [[ -r /sys/fs/cgroup/memory.max ]]; then
     CGROUP_CURRENT=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
     if [[ $CGROUP_MAX =~ ^[0-9]+$ && $CGROUP_CURRENT =~ ^[0-9]+$ ]]; then
         CGROUP_AVAILABLE_KB=$(((CGROUP_MAX - CGROUP_CURRENT) / 1024))
+        (( CGROUP_AVAILABLE_KB < 0 )) && CGROUP_AVAILABLE_KB=0
     fi
 elif [[ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]]; then
     CGROUP_MAX=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
@@ -34,6 +35,7 @@ elif [[ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]]; then
     # Ignore the effectively-unlimited sentinel used by cgroup v1.
     if [[ $CGROUP_MAX =~ ^[0-9]+$ && $CGROUP_CURRENT =~ ^[0-9]+$ ]] && (( CGROUP_MAX < 9223372036854771712 )); then
         CGROUP_AVAILABLE_KB=$(((CGROUP_MAX - CGROUP_CURRENT) / 1024))
+        (( CGROUP_AVAILABLE_KB < 0 )) && CGROUP_AVAILABLE_KB=0
     fi
 fi
 if [[ -n $CGROUP_AVAILABLE_KB ]] && (( CGROUP_AVAILABLE_KB < MEM_AVAILABLE_KB )); then
@@ -48,6 +50,7 @@ if [[ -n ${KERNEL_JOBS:-} ]]; then
 else
     JOBS=$AUTO_JOBS
 fi
+echo "kernel: using $JOBS build job(s) (available memory: $((MEM_AVAILABLE_KB / 1024)) MiB; CPUs: $CPU_COUNT)"
 # Who built it, as /proc/version and Settings > About show it: the builder's git name as a user name
 # (no spaces, lower case), on "lineage-pc".
 export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-$( (git config user.name || id -un) | tr -d ' ' | tr '[:upper:]' '[:lower:]')}
