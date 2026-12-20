@@ -55,6 +55,7 @@ Ayrıntılar: [AI mimarisi](docs/AI_MIMARISI.md), [yetki katmanları](ai/POLICY.
 
 ```sh
 # Android 17 uyumlu platform kaynaklarını indirir; bu, aiTRoiD_OS'un proje kökeni değil teknik kaynak tabanıdır.
+# Bu komut yalnızca Android platform kaynak tabanını getirir; aiTRoiD_OS bu projenin çatalı değildir.
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
 curl -o .repo/local_manifests/aitroid.xml \
