@@ -1,3 +1,6 @@
+# Keep IPU6 camera support enabled for ordinary builds; the generic profile opts out explicitly.
+PC_ENABLE_IPU6_CAMERA ?= true
+
 TARGET_CPU_ABI := x86_64
 TARGET_ARCH := x86_64
 TARGET_ARCH_VARIANT := x86_64
