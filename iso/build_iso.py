@@ -358,9 +358,8 @@ PERSIST_BLOCK = 4096
 PERSIST_RECORD_MAX = 1 << 20
 
 
-def persist_template(work):
-    """The template's bytes: b'PCX1', the size (u64), then (offset u64, length u32, bytes) for each run of
-    non-zero blocks, up to a zero length. Scan the image in blocks instead of loading all 256 MiB into RAM."""
+def persist_template(work, destination):
+    """Write the PCX1 template directly to disk; memory use stays bounded to one block/chunk."""
     img = work / 'persist.ext4'
     with open(img, 'wb') as f:
         f.truncate(PERSIST_FS_BYTES)
@@ -369,34 +368,33 @@ def persist_template(work):
                    check=True)
 
     zero = bytes(PERSIST_BLOCK)
-    out = bytearray(b'PCX1' + struct.pack('<Q', PERSIST_FS_BYTES))
 
-    def append_run(payload, begin, end):
-        out.extend(struct.pack('<QI', begin, end - begin))
+    def append_run(scan, payload, output, begin, end):
+        output.write(struct.pack('<QI', begin, end - begin))
         payload.seek(begin)
         remaining = end - begin
         while remaining:
             chunk = payload.read(min(1 << 20, remaining))
             if not chunk:
                 raise OSError(f'unexpected end of persistent image at offset {end - remaining}')
-            out.extend(chunk)
+            output.write(chunk)
             remaining -= len(chunk)
 
-    with open(img, 'rb') as scan, open(img, 'rb') as payload:
+    with open(img, 'rb') as scan, open(img, 'rb') as payload, open(destination, 'wb') as output:
+        output.write(b'PCX1' + struct.pack('<Q', PERSIST_FS_BYTES))
         runs_start = None
         for off in range(0, PERSIST_FS_BYTES, PERSIST_BLOCK):
             is_data = scan.read(PERSIST_BLOCK) != zero
             if runs_start is not None and (not is_data or off - runs_start >= PERSIST_RECORD_MAX):
-                append_run(payload, runs_start, off)
+                append_run(scan, payload, output, runs_start, off)
                 runs_start = None
             if is_data and runs_start is None:
                 runs_start = off
         if runs_start is not None:
-            append_run(payload, runs_start, PERSIST_FS_BYTES)
+            append_run(scan, payload, output, runs_start, PERSIST_FS_BYTES)
+        output.write(struct.pack('<QI', 0, 0))
 
-    out.extend(struct.pack('<QI', 0, 0))
     img.unlink()
-    return bytes(out)
 
 
 def build_initrd(out, work):
@@ -405,7 +403,7 @@ def build_initrd(out, work):
     root = work / 'initrd'
     root.mkdir()
     (root / PERSIST_TEMPLATE).parent.mkdir()
-    (root / PERSIST_TEMPLATE).write_bytes(persist_template(work))
+    persist_template(work, root / PERSIST_TEMPLATE)
     subprocess.run(['cc', '-static', '-O2', '-Wall', '-Wextra', '-Werror', '-o', str(root / 'init'),
                     str(HERE.parent / 'initrd/pc_init.c')], check=True)
     sys.path.insert(0, str(HERE.parent / 'initrd'))
