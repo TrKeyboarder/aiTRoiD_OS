@@ -35,10 +35,10 @@ std::vector<std::string> listRenderNodes() {
         if (name.compare(0, sizeof(kRenderPrefix) - 1, kRenderPrefix) != 0) continue;
 
         const char *number = name.c_str() + sizeof(kRenderPrefix) - 1;
-        if (*number == '\\0') continue;
+        if (*number == '\0') continue;
         char *end = nullptr;
         const unsigned long minor = strtoul(number, &end, 10);
-        if (end == number || *end != '\\0') continue;
+        if (end == number || *end != '\0') continue;
 
         numberedNodes.emplace_back(minor, "/dev/dri/" + name);
     }
