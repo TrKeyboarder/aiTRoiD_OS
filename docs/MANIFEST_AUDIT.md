@@ -65,9 +65,9 @@ make them individually excludable in a deliberately selected lightweight sync.
 
 The manifest can retain the complete hardware-support default while offering smaller explicit
 profiles. A project assigned an additional feature group still belongs to the implicit `default`
-group unless it is marked `notdefault`. Therefore a lightweight sync can use an exclusion list
-such as `--groups=default,-galaxybook,-ipu6-camera,-broadcom-wl`; the ordinary default sync keeps
-all current hardware projects.
+group unless it is marked `notdefault`. A lightweight checkout can select an exclusion list at
+initialization, for example `repo init --groups=default,-galaxybook,-ipu6-camera,-broadcom-wl`,
+then run `repo sync`. The ordinary default initialization keeps all current hardware projects.
 
 Do not mark Surface or IPTS projects as excluded until the two build-time hard dependencies above
 have been made conditional. Do not exclude the Intel media projects until a fallback is verified.
