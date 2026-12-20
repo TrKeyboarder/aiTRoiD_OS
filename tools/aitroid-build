@@ -74,13 +74,13 @@ def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> 
 
 def android_build(top: Path, flavor: str, target: str | None, jobs: int) -> None:
     env = os.environ.copy()
-    env["AITOID_BUILD_JOBS"] = str(jobs)
+    env["AITROID_BUILD_JOBS"] = str(jobs)
     # envsetup defines lunch and m as shell functions; run them in one controlled Bash process.
     script = (
         'set -euo pipefail; '
         'source build/envsetup.sh; '
         'lunch "$1"; shift; '
-        'm "-j$AITOID_BUILD_JOBS" "$@"'
+        'm "-j$AITROID_BUILD_JOBS" "$@"'
     )
     args = ["bash", "-c", script, "aitroid-build", FLAVORS[flavor]]
     if target:
@@ -168,7 +168,7 @@ def main() -> int:
         run(command, cwd=top)
 
     if args.command == "iso":
-        build_iso(args.output, args.kernel, args.system)
+        build_iso(args.output.resolve(), args.kernel.resolve() if args.kernel else None, args.system.resolve() if args.system else None)
         return 0
 
     if args.command == "release":
@@ -177,7 +177,7 @@ def main() -> int:
             parser.error("--jobs must be >= 1")
         run(["bash", "kernel/build_kernel.sh", "all"], cwd=top)
         android_build(top, args.flavor, None, jobs)
-        build_iso(args.output)
+        build_iso(args.output.resolve())
         return 0
 
     parser.error("unknown command")
