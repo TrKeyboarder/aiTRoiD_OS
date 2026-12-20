@@ -82,6 +82,11 @@ python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor
 
 Derleme yöneticisi CPU/RAM durumuna göre muhafazakâr paralellik seçer; `--jobs N` ile
 manuel sınır verilebilir. Kernel tarafında `KERNEL_JOBS=N` de kullanılabilir.
+`--profile full` (varsayılan) tüm donanım desteklerini korur; `--profile generic` Surface,
+Galaxy Book 12 OLED, IPU6 kamera ve harici özel sürücüleri derleme dışı bırakır.
+Yeni bir generic kaynak ağacı için ilk `repo init` komutuna
+`--groups=default,-surface,-galaxybook,-ipu6-camera,-broadcom-wl` eklenmelidir.
+Mevcut checkout'ta bu seçim önceden indirilmiş kaynakları silmez.
 Komutlar mevcut `out/` ve kernel çıktılarını silmez; günlük geliştirmede `make clean`
 veya `rm -rf out` çalıştırılmaz. Ayrıntılar: [Derleme mimarisi](docs/BUILD.md).
 
