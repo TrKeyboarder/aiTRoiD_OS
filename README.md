@@ -4,8 +4,8 @@
 
 **Cihazında yaşayan yerel AI ile Android + Linux masaüstü**
 
-aiTRoiD_OS; Android 17 / LineageOS 24.0 temelli, x86-64 PC'ler için **kaynaktan derlenen bağımsız** bir
-ROM'dur. Android uygulamaları ve Linux konteynerleri aynı masaüstünde yan yana açılır. Hedefimiz,
+aiTRoiD_OS; Android uygulama uyumluluğu için mevcut Android 17 platform kaynaklarından yararlanan,
+x86-64 PC'ler için **kendi mimarisi ve ürün kimliği olan bağımsız bir işletim sistemi projesidir**. Android uygulamaları ve Linux konteynerleri aynı masaüstünde yan yana açılır. Hedefimiz,
 eski ve düşük donanımlı laptop'larda (ör. 4 GB RAM, i5-5100U) stabil çalışan; sistemini kendi
 koruma, takip ve asistan yetenekleriyle yöneten bir masaüstüdür.
 
