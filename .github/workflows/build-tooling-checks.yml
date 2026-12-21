@@ -88,5 +88,5 @@ jobs:
           assert '"/sys/class/drm/card*-DSI-*/status"' in render_nodes
           assert "if (hasConnectedPanel)" in render_nodes
           assert "nodes.front()" in render_nodes
-          assert "switch to a different GPU" in render_nodes
+          assert "Never silently switch to a" in render_nodes
           PY
