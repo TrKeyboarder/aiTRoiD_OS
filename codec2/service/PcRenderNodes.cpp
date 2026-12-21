@@ -129,8 +129,8 @@ std::optional<PcRenderNode> findRenderNode(const PcNodeProbe &probe) {
         return std::nullopt;
     }
 
-    // Without an internal panel, minigbm's GBM-Mesa backend uses the first render node.
-    // Probe only that node so Codec2 cannot allocate decoder surfaces on a different GPU.
+    // Without an internal panel, use the first render node as the conservative candidate.
+    // Do not scan later GPUs for a codec: gralloc may not allocate buffers on that GPU.
     const std::string &node = nodes.front();
     const std::optional<PcNodeCaps> caps = probe(node.c_str());
     return caps ? std::optional<PcRenderNode>(PcRenderNode{node, *caps}) : std::nullopt;
