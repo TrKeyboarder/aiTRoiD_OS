@@ -55,10 +55,10 @@ not a hard minimum. A full Android build can require hundreds of GiB.
 
 The graphics stack must use one consistent render GPU for buffer allocation and hardware video:
 
-- The minigbm GBM-Mesa allocator selects the render node belonging to the connected internal panel. On a desktop or VM without an internal panel, it uses the first render node it can use.
+- The minigbm GBM-Mesa allocator selects the render node belonging to the connected internal panel. On a desktop or VM without an internal panel, Codec2 conservatively probes only the first render-node candidate and does not search later GPUs for a codec.
 - drm_hwcomposer identifies the GPU driving the internal panel. Displays attached to another GPU use client composition/copy rather than assuming that GPU can scan out the renderer's buffers.
 - The PC Codec2 service follows the same render-node choice. If that GPU cannot decode a requested format, the hardware component is not exposed and Android's separate software Codec2 store remains available. It does not silently select a different GPU.
-- This policy avoids assuming that a dma-buf allocated by one GPU can be imported by another. Multi-GPU cross-device video remains a separate capability that requires explicit import/copy validation.
+- This policy avoids assuming that a dma-buf allocated by one GPU can be imported by another. On headless systems, minigbm may skip a render node that cannot render in 3D; Codec2 may then expose no hardware decoder rather than risk selecting a different GPU. Multi-GPU cross-device video remains a separate capability that requires explicit import/copy validation.
 
 The source-level selection policy is covered by CI assertions. It is not a substitute for Soong/C++ compilation or runtime tests on hybrid-GPU hardware.
 
