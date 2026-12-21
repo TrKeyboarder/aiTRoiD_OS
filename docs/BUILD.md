@@ -51,6 +51,17 @@ available RAM, cgroup limits and CPU count; `KERNEL_JOBS=N` or `kernel --jobs N`
 that calculation. The doctor command flags less than 150 GiB free as low headroom; this is a warning,
 not a hard minimum. A full Android build can require hundreds of GiB.
 
+## GPU selection contract
+
+The graphics stack must use one consistent render GPU for buffer allocation and hardware video:
+
+- The minigbm GBM-Mesa allocator selects the render node belonging to the connected internal panel. On a desktop or VM without an internal panel, it uses the first render node it can use.
+- drm_hwcomposer identifies the GPU driving the internal panel. Displays attached to another GPU use client composition/copy rather than assuming that GPU can scan out the renderer's buffers.
+- The PC Codec2 service follows the same render-node choice. If that GPU cannot decode a requested format, the hardware component is not exposed and Android's separate software Codec2 store remains available. It does not silently select a different GPU.
+- This policy avoids assuming that a dma-buf allocated by one GPU can be imported by another. Multi-GPU cross-device video remains a separate capability that requires explicit import/copy validation.
+
+The source-level selection policy is covered by CI assertions. It is not a substitute for Soong/C++ compilation or runtime tests on hybrid-GPU hardware.
+
 ## Incremental-build rules
 
 1. Do not run `make clean`, `m clean`, or delete `out/` during normal development.
