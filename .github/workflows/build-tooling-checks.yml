@@ -89,4 +89,5 @@ jobs:
           assert "if (hasConnectedPanel)" in render_nodes
           assert "nodes.front()" in render_nodes
           assert "Never silently switch to a" in render_nodes
+          assert "panelDevice.empty()" in render_nodes
           PY
