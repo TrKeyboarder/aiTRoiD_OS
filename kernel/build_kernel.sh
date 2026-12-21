@@ -15,7 +15,83 @@ SRC=${KERNEL_SRC:-$TOP/kernel/pc}
 OUT=${KERNEL_OUT:-$TOP/out/kernel-pc}
 CLANG=${KERNEL_CLANG:-$TOP/prebuilts/clang/host/linux-x86/clang-r596125/bin}
 REQUIRED=${KERNEL_ANDROID_BASE:-$TOP/kernel/configs/b/android-6.12/android-base.config}
-JOBS=${KERNEL_JOBS:-$(nproc)}
+# Pick a conservative parallelism from the memory actually available to this build.
+# A kernel compile job can use well over 1 GiB; reserve room for the linker, OS and other tools.
+# Cgroup limits matter in containers even when the host reports much more RAM.
+CPU_COUNT=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+# nproc respects CPU affinity on many hosts, but not every cgroup CPU quota. Apply quota limits explicitly.
+if [[ -r /sys/fs/cgroup/cpu.max ]]; then
+    read -r CPU_QUOTA CPU_PERIOD < /sys/fs/cgroup/cpu.max
+    if [[ $CPU_QUOTA =~ ^[0-9]+$ && $CPU_PERIOD =~ ^[1-9][0-9]*$ ]]; then
+        QUOTA_CPUS=$((CPU_QUOTA / CPU_PERIOD))
+        (( QUOTA_CPUS < 1 )) && QUOTA_CPUS=1
+        (( QUOTA_CPUS < CPU_COUNT )) && CPU_COUNT=$QUOTA_CPUS
+    fi
+elif [[ -r /sys/fs/cgroup/cpu/cpu.cfs_quota_us && -r /sys/fs/cgroup/cpu/cpu.cfs_period_us ]]; then
+    CPU_QUOTA=$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)
+    CPU_PERIOD=$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)
+    if [[ $CPU_QUOTA =~ ^[1-9][0-9]*$ && $CPU_PERIOD =~ ^[1-9][0-9]*$ ]]; then
+        QUOTA_CPUS=$((CPU_QUOTA / CPU_PERIOD))
+        (( QUOTA_CPUS < 1 )) && QUOTA_CPUS=1
+        (( QUOTA_CPUS < CPU_COUNT )) && CPU_COUNT=$QUOTA_CPUS
+    fi
+fi
+# Also respect an explicit cpuset when the container has fewer CPUs assigned than the host.
+for CPUSET_FILE in /sys/fs/cgroup/cpuset.cpus.effective /sys/fs/cgroup/cpuset/cpuset.cpus; do
+    [[ -r $CPUSET_FILE ]] || continue
+    CPUSET=$(cat "$CPUSET_FILE")
+    [[ -n $CPUSET ]] || continue
+    CPUSET_COUNT=0
+    IFS=',' read -ra CPU_RANGES <<< "$CPUSET"
+    for CPU_RANGE in "${CPU_RANGES[@]}"; do
+        if [[ $CPU_RANGE =~ ^([0-9]+)-([0-9]+)$ ]]; then
+            CPUSET_COUNT=$((CPUSET_COUNT + BASH_REMATCH[2] - BASH_REMATCH[1] + 1))
+        elif [[ $CPU_RANGE =~ ^[0-9]+$ ]]; then
+            CPUSET_COUNT=$((CPUSET_COUNT + 1))
+        else
+            CPUSET_COUNT=0
+            break
+        fi
+    done
+    if (( CPUSET_COUNT > 0 && CPUSET_COUNT < CPU_COUNT )); then
+        CPU_COUNT=$CPUSET_COUNT
+    fi
+    break
+done
+MEM_AVAILABLE_KB=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo)
+[[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
+CGROUP_AVAILABLE_KB=
+if [[ -r /sys/fs/cgroup/memory.max ]]; then
+    CGROUP_MAX=$(cat /sys/fs/cgroup/memory.max)
+    CGROUP_CURRENT=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo 0)
+    if [[ $CGROUP_MAX =~ ^[0-9]+$ && $CGROUP_CURRENT =~ ^[0-9]+$ ]]; then
+        CGROUP_AVAILABLE_KB=$(((CGROUP_MAX - CGROUP_CURRENT) / 1024))
+        (( CGROUP_AVAILABLE_KB < 0 )) && CGROUP_AVAILABLE_KB=0
+    fi
+elif [[ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]]; then
+    CGROUP_MAX=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
+    CGROUP_CURRENT=$(cat /sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null || echo 0)
+    # Ignore the effectively-unlimited sentinel used by cgroup v1.
+    if [[ $CGROUP_MAX =~ ^[0-9]+$ && $CGROUP_CURRENT =~ ^[0-9]+$ ]] && (( CGROUP_MAX < 9223372036854771712 )); then
+        CGROUP_AVAILABLE_KB=$(((CGROUP_MAX - CGROUP_CURRENT) / 1024))
+        (( CGROUP_AVAILABLE_KB < 0 )) && CGROUP_AVAILABLE_KB=0
+    fi
+fi
+if [[ -n $CGROUP_AVAILABLE_KB ]] && (( CGROUP_AVAILABLE_KB < MEM_AVAILABLE_KB )); then
+    MEM_AVAILABLE_KB=$CGROUP_AVAILABLE_KB
+fi
+AUTO_JOBS=$((MEM_AVAILABLE_KB / 3145728)) # one job per 3 GiB available, rounded down
+(( AUTO_JOBS < 1 )) && AUTO_JOBS=1
+(( AUTO_JOBS > CPU_COUNT )) && AUTO_JOBS=$CPU_COUNT
+if [[ -n ${KERNEL_JOBS:-} ]]; then
+    [[ $KERNEL_JOBS =~ ^[1-9][0-9]*$ ]] || { echo "KERNEL_JOBS must be a positive integer" >&2; exit 2; }
+    JOBS=$KERNEL_JOBS
+else
+    JOBS=$AUTO_JOBS
+fi
+# Pass the same resource cap to every out-of-tree driver build invoked below.
+export KERNEL_JOBS=$JOBS
+echo "kernel: using $JOBS build job(s) (available memory: $((MEM_AVAILABLE_KB / 1024)) MiB; CPUs: $CPU_COUNT)"
 # Who built it, as /proc/version and Settings > About show it: the builder's git name as a user name
 # (no spaces, lower case), on "lineage-pc".
 export KBUILD_BUILD_USER=${KBUILD_BUILD_USER:-$( (git config user.name || id -un) | tr -d ' ' | tr '[:upper:]' '[:lower:]')}
@@ -41,56 +117,87 @@ for patch in "$HERE"/patches/*.patch; do
     git -C "$SRC" apply "$patch"
 done
 
-# Microsoft Surface support from linux-surface (external/linux-surface, our fork of
-# github.com/linux-surface/linux-surface), its patch sets for this kernel version: the IPTS and ITHC
-# touch screens, Marvell Wi-Fi and Bluetooth quirks, the Surface Aggregator's RTC and devices, buttons,
-# Type Cover, shutdown and GPE quirks. They act on Surface hardware only. Left out: secureboot (its NX
-# revert does nothing with CONFIG_EFI_DXE_MEM_ATTRIBUTES, and Android does not hibernate) and cameras
-# (no camera HAL for IPU3, and it changes ACPI device enumeration on every PC).
-SURFACE=${KERNEL_SURFACE_PATCHES:-$TOP/external/linux-surface/patches/7.2}
-SURFACE_SETS=(surface3 mwifiex ath10k ipts ithc surface-sam surface-sam-over-hid surface-button
-    surface-typecover surface-shutdown surface-gpe amd-gpio hid-surface)
-SURFACE_FILES=()
-for set in "${SURFACE_SETS[@]}"; do
-    found=("$SURFACE"/[0-9][0-9][0-9][0-9]-"$set".patch)
-    [[ -f ${found[0]} ]] || { echo "build_kernel: no linux-surface patch set $set in $SURFACE" >&2; exit 1; }
-    SURFACE_FILES+=("${found[0]}")
-done
-surface_series() { cat "${SURFACE_FILES[@]}"; }
-# Upstream's copy of each file the series touches, with the whole series on top, in folder $1. Later
-# sets change lines earlier ones changed, which `git apply --reverse --check` cannot follow: the series
-# counts as applied when the source tree's files match these. Our own patches touch none of these files.
-surface_expected() {
-    local file
-    surface_series | git apply --numstat | cut -f3 | sort -u | while read -r file; do
-        git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null || continue
-        mkdir -p "$1/$(dirname "$file")"
-        git -C "$SRC" show "HEAD:$file" > "$1/$file"
+SURFACE_ENABLED=${KERNEL_SURFACE:-1}
+[[ $SURFACE_ENABLED == 0 || $SURFACE_ENABLED == 1 ]] || { echo "KERNEL_SURFACE must be 0 or 1" >&2; exit 2; }
+if [[ $SURFACE_ENABLED == 1 ]]; then
+    # Microsoft Surface support from linux-surface (external/linux-surface, our fork of
+    # github.com/linux-surface/linux-surface), its patch sets for this kernel version: the IPTS and ITHC
+    # touch screens, Marvell Wi-Fi and Bluetooth quirks, the Surface Aggregator's RTC and devices, buttons,
+    # Type Cover, shutdown and GPE quirks. They act on Surface hardware only. Left out: secureboot (its NX
+    # revert does nothing with CONFIG_EFI_DXE_MEM_ATTRIBUTES, and Android does not hibernate) and cameras
+    # (no camera HAL for IPU3, and it changes ACPI device enumeration on every PC).
+    SURFACE=${KERNEL_SURFACE_PATCHES:-$TOP/external/linux-surface/patches/7.2}
+    SURFACE_SETS=(surface3 mwifiex ath10k ipts ithc surface-sam surface-sam-over-hid surface-button
+        surface-typecover surface-shutdown surface-gpe amd-gpio hid-surface)
+    SURFACE_FILES=()
+    for set in "${SURFACE_SETS[@]}"; do
+        found=("$SURFACE"/[0-9][0-9][0-9][0-9]-"$set".patch)
+        [[ -f ${found[0]} ]] || { echo "build_kernel: no linux-surface patch set $set in $SURFACE" >&2; exit 1; }
+        SURFACE_FILES+=("${found[0]}")
     done
-    surface_series | (cd "$1" && GIT_CEILING_DIRECTORIES=$(dirname "$1") git apply --whitespace=nowarn)
-}
-surface_applied() {
-    local file
-    while read -r file; do
-        cmp -s "$1/$file" "$SRC/$file" || return 1
-    done < <(cd "$1" && find . -type f)
-}
-# Our fixes to files the Surface series adds (kernel/patches-on-surface/*.patch): they cannot go with
-# kernel/patches (those apply first). They come off before the series is checked, and go back on after it.
-ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
-for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
-    git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
-        git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
-done
-EXPECTED=$OUT/surface-patched
-rm -rf "$EXPECTED"
-mkdir -p "$EXPECTED"
-surface_expected "$EXPECTED"
-surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
-rm -rf "$EXPECTED"
-for patch in "${ON_SURFACE[@]}"; do
-    git -C "$SRC" apply "$patch"
-done
+    surface_series() { cat "${SURFACE_FILES[@]}"; }
+    # Upstream's copy of each file the series touches, with the whole series on top, in folder $1. Later
+    # sets change lines earlier ones changed, which `git apply --reverse --check` cannot follow: the series
+    # counts as applied when the source tree's files match these. Our own patches touch none of these files.
+    surface_expected() {
+        local file
+        surface_series | git apply --numstat | cut -f3 | sort -u | while read -r file; do
+            git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null || continue
+            mkdir -p "$1/$(dirname "$file")"
+            git -C "$SRC" show "HEAD:$file" > "$1/$file"
+        done
+        surface_series | (cd "$1" && GIT_CEILING_DIRECTORIES=$(dirname "$1") git apply --whitespace=nowarn)
+    }
+    surface_applied() {
+        local file
+        while read -r file; do
+            cmp -s "$1/$file" "$SRC/$file" || return 1
+        done < <(cd "$1" && find . -type f)
+    }
+    # Our fixes to files the Surface series adds (kernel/patches-on-surface/*.patch): they cannot go with
+    # kernel/patches (those apply first). They come off before the series is checked, and go back on after it.
+    ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
+    for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
+        git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
+            git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
+    done
+    EXPECTED=$OUT/surface-patched
+    rm -rf "$EXPECTED"
+    mkdir -p "$EXPECTED"
+    surface_expected "$EXPECTED"
+    surface_applied "$EXPECTED" || surface_series | git -C "$SRC" apply --whitespace=nowarn
+    rm -rf "$EXPECTED"
+    for patch in "${ON_SURFACE[@]}"; do
+        git -C "$SRC" apply "$patch"
+    done
+else
+    echo "kernel: Surface patch sets disabled (KERNEL_SURFACE=0)"
+    # Remove our Surface-only follow-up patches if a previous full-profile build left them applied.
+    ON_SURFACE=("$HERE"/patches-on-surface/*.patch)
+    for ((i = ${#ON_SURFACE[@]} - 1; i >= 0; i--)); do
+        git -C "$SRC" apply --reverse --check "${ON_SURFACE[i]}" 2>/dev/null &&
+            git -C "$SRC" apply --reverse "${ON_SURFACE[i]}"
+    done
+    # Restore files touched by the upstream Surface series to the kernel checkout's HEAD.
+    SURFACE=${KERNEL_SURFACE_PATCHES:-$TOP/external/linux-surface/patches/7.2}
+    if [[ -d $SURFACE ]]; then
+        SURFACE_SETS=(surface3 mwifiex ath10k ipts ithc surface-sam surface-sam-over-hid surface-button
+            surface-typecover surface-shutdown surface-gpe amd-gpio hid-surface)
+        SURFACE_FILES=()
+        for set in "${SURFACE_SETS[@]}"; do
+            found=("$SURFACE"/[0-9][0-9][0-9][0-9]-"$set".patch)
+            [[ -f ${found[0]} ]] || { echo "build_kernel: no linux-surface patch set $set in $SURFACE" >&2; exit 1; }
+            SURFACE_FILES+=("${found[0]}")
+        done
+        cat "${SURFACE_FILES[@]}" | git apply --numstat | cut -f3 | sort -u | while read -r file; do
+            if git -C "$SRC" cat-file -e "HEAD:$file" 2>/dev/null; then
+                git -C "$SRC" checkout -q HEAD -- "$file"
+            else
+                rm -f "$SRC/$file"
+            fi
+        done
+    fi
+fi
 python3 "$HERE/kconfig.py" signing "$OUT/signing.config" "$SIGNING_KEY"
 # Tuning fragments (kernel/config.d/*.config, in name order), after pc.config: one file per change, so
 # each one can be measured and reverted on its own.

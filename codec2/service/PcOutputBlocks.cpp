@@ -22,10 +22,11 @@ namespace {
 constexpr uint64_t kModLinear = 0;                      // DRM_FORMAT_MOD_LINEAR
 constexpr uint64_t kModInvalid = 0x00ffffffffffffffull;  // DRM_FORMAT_MOD_INVALID
 
-// The decoder's blocks are always linear: minigbm allocates VIDEO_DECODER buffers with
-// GBM_BO_USE_LINEAR. A driver that allocates without modifiers (Mesa's iris) says "invalid", the
-// implicit layout, and Intel's iHD then wrote the frame tiled into a linear buffer (#62). It is told
-// linear, which is what the buffer is.
+// minigbm's GBM-Mesa backend prefers explicit Y/Tile4 tiled R8 backing for i915 NV12/P010
+// decoder buffers; other GPUs and the i915 fallback use a linear allocation. Preserve every
+// explicit modifier reported by gralloc. Some linear Mesa allocations report INVALID (implicit
+// layout); this bridge normalizes that case to LINEAR because the allocator's fallback is linear.
+// Keep this in sync with gbm_mesa_internals.cpp's is_ytiled_decoder_format/create_tiled_nv12 path.
 uint64_t findModifier(uint64_t modifier) {
     return modifier == kModInvalid ? kModLinear : modifier;
 }

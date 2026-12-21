@@ -14,6 +14,13 @@ hal_client_domain(hal_codec2_pc, hal_graphics_allocator)
 # same-process HALs. /dev/dri has no gpu_device label yet: a matter for when SELinux enforces.
 gpu_sphal_use(hal_codec2_pc)
 
+# Panel-to-GPU matching reads DRM connector status and resolves sysfs device symlinks.
+# Keep this read-only: the DRM sysfs tree is device-specific and cannot be safely relabeled
+# as sysfs_gpu with a stable generic genfscon path. No sysfs writes are granted.
+allow hal_codec2_pc sysfs:dir search;
+allow hal_codec2_pc sysfs:file r_file_perms;
+allow hal_codec2_pc sysfs:lnk_file read;
+
 # The encoder reads the frames of an input surface, which the app (or the camera, or the compositor)
 # allocated: their dmabufs come over binder and the library reads their size with lseek. The
 # compositor and the camera are covered by hal_codec2 above; this is the app that records its own

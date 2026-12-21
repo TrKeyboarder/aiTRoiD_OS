@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Resource-aware build entry point for aiTRoiD_OS.
+
+Run from anywhere inside the source checkout:
+  python3 device/pc/pc_x86_64/tools/aitroid-build doctor
+  python3 device/pc/pc_x86_64/tools/aitroid-build kernel
+  python3 device/pc/pc_x86_64/tools/aitroid-build module pc-bootlog
+  python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
+  python3 device/pc/pc_x86_64/tools/aitroid-build iso out/aitroid-test.iso
+  python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso
+
+The tool never cleans or deletes build outputs. Incremental output trees are preserved.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+DEVICE = Path(__file__).resolve().parents[1]
+
+FLAVORS = {
+    "microg": "aitroid_microg-userdebug",
+    "gapps": "aitroid_gapps-userdebug",
+}
+
+PROFILES = ("full", "generic")
+
+
+def profile_environment(profile: str) -> dict[str, str]:
+    if profile == "full":
+        return {
+            "PC_ENABLE_SURFACE": "true",
+            "PC_ENABLE_GALAXYBOOK": "true",
+            "PC_ENABLE_IPU6_CAMERA": "true",
+            "KERNEL_SURFACE": "1",
+            "KERNEL_WL": "1",
+            "KERNEL_FACETIMEHD": "1",
+            "KERNEL_VD55G0": "1",
+        }
+    if profile == "generic":
+        return {
+            "PC_ENABLE_SURFACE": "false",
+            "PC_ENABLE_GALAXYBOOK": "false",
+            "PC_ENABLE_IPU6_CAMERA": "false",
+            "KERNEL_SURFACE": "0",
+            "KERNEL_WL": "0",
+            "KERNEL_FACETIMEHD": "0",
+            "KERNEL_VD55G0": "0",
+        }
+    raise ValueError(f"unknown hardware profile: {profile}")
+
+
+def find_top(start: Path) -> Path:
+    for candidate in (start, *start.parents):
+        if (candidate / ".repo").is_dir() and (candidate / "build/envsetup.sh").is_file():
+            return candidate
+    raise SystemExit("aiTRoiD source root not found (.repo and build/envsetup.sh are required)")
+
+
+def available_memory_kib() -> int:
+    values = {}
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            key, value = line.split(":", 1)
+            values[key] = int(value.strip().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0
+    available = values.get("MemAvailable", values.get("MemTotal", 0))
+
+    # Respect a container limit and subtract memory already consumed inside that cgroup.
+    try:
+        maximum = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        current = int(Path("/sys/fs/cgroup/memory.current").read_text().strip())
+        if maximum.isdigit():
+            available = min(available, max(0, (int(maximum) - current) // 1024))
+    except (OSError, ValueError):
+        try:
+            maximum = int(Path("/sys/fs/cgroup/memory/memory.limit_in_bytes").read_text())
+            current = int(Path("/sys/fs/cgroup/memory/memory.usage_in_bytes").read_text())
+            if maximum < 9_223_372_036_854_771_712:
+                available = min(available, max(0, (maximum - current) // 1024))
+        except (OSError, ValueError):
+            pass
+    return max(0, available)
+
+
+def available_cpus() -> int:
+    cpus = os.cpu_count() or 1
+    # cgroup v2 CPU quota (quota / period); floor to avoid oversubscribing fractional CPUs.
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        if quota != "max":
+            cpus = min(cpus, max(1, int(quota) // int(period)))
+    except (OSError, ValueError, ZeroDivisionError):
+        try:
+            quota = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read_text())
+            period = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read_text())
+            if quota > 0 and period > 0:
+                cpus = min(cpus, max(1, quota // period))
+        except (OSError, ValueError, ZeroDivisionError):
+            pass
+    # Respect an explicit cpuset when present.
+    for cpuset_file in ("/sys/fs/cgroup/cpuset.cpus.effective", "/sys/fs/cgroup/cpuset/cpuset.cpus"):
+        try:
+            spec = Path(cpuset_file).read_text().strip()
+            if spec:
+                count = 0
+                for item in spec.split(","):
+                    ends = item.split("-", 1)
+                    count += int(ends[-1]) - int(ends[0]) + 1
+                cpus = min(cpus, max(1, count))
+                break
+        except (OSError, ValueError):
+            pass
+    return max(1, cpus)
+
+
+def recommended_jobs() -> int:
+    cpus = available_cpus()
+    # Conservative default: reserve headroom and budget ~3 GiB per concurrent build job.
+    memory_jobs = max(1, available_memory_kib() // (3 * 1024 * 1024))
+    return max(1, min(cpus, memory_jobs))
+
+
+def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> None:
+    print("+", " ".join(command), flush=True)
+    subprocess.run(command, cwd=cwd, env=env, check=True)
+
+
+def android_build(top: Path, flavor: str, target: str | None, jobs: int, profile: str) -> None:
+    env = os.environ.copy()
+    env.update(profile_environment(profile))
+    env["AITROID_BUILD_JOBS"] = str(jobs)
+    # envsetup defines lunch and m as shell functions; run them in one controlled Bash process.
+    script = (
+        'set -euo pipefail; '
+        'source build/envsetup.sh; '
+        'lunch "$1"; shift; '
+        'm "-j$AITROID_BUILD_JOBS" "$@"'
+    )
+    args = ["bash", "-c", script, "aitroid-build", FLAVORS[flavor]]
+    if target:
+        args.append(target)
+    run(args, cwd=top, env=env)
+
+
+def doctor(top: Path) -> int:
+    memory = available_memory_kib()
+    jobs = recommended_jobs()
+    disk = shutil.disk_usage(top)
+    print(f"Source root : {top}")
+    print(f"CPU threads : {available_cpus()} (cgroup-aware)")
+    print(f"RAM free/available: {memory / 1024:.0f} MiB")
+    print(f"Auto jobs   : {jobs} (about 3 GiB per job)")
+    print(f"Disk free   : {disk.free / (1024 ** 3):.1f} GiB")
+    print(f"Disk total  : {disk.total / (1024 ** 3):.1f} GiB")
+    required = ("git", "python3", "make", "awk")
+    packaging = ("xorriso", "mke2fs", "cc", "cpio", "grub2-mkimage", "grub2-mkfont",
+                 "mkfs.vfat", "mcopy", "mmd", "objcopy", "sbsign", "sbverify", "depmod", "openssl")
+    missing = []
+    print("Required host tools:")
+    for name in required:
+        found = shutil.which(name)
+        print(f"  {'OK' if found else 'MISSING':8} {name}" + (f" ({found})" if found else ""))
+        if not found:
+            missing.append(name)
+    print("ISO / kernel packaging tools:")
+    for name in packaging:
+        found = shutil.which(name)
+        print(f"  {'OK' if found else 'MISSING':8} {name}" + (f" ({found})" if found else ""))
+    print(f"  {'OPTIONAL':8} repo ({shutil.which('repo') or 'not installed'})")
+    print(f"  {'OPTIONAL':8} ccache ({shutil.which('ccache') or 'not installed'})")
+    for relative in ("out", "out/kernel-pc", "out/target/product/pc_x86_64"):
+        path = top / relative
+        print(f"{relative:36}: {'present' if path.exists() else 'not created'}")
+    if memory < 3 * 1024 * 1024:
+        print("WARNING: less than 3 GiB available; full Android builds are likely to be unstable.")
+    if disk.free < 150 * (1024 ** 3):
+        print("CAUTION: less than 150 GiB free; a full Android build can require hundreds of GiB.")
+    return 1 if missing else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--top", type=Path, help="source root (normally auto-detected)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="inspect build host resources and checkout")
+
+    kernel = sub.add_parser("kernel", help="incrementally build kernel and configured external drivers")
+    kernel.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
+    kernel.add_argument("--jobs", type=int, help="override KERNEL_JOBS for this invocation")
+
+    module = sub.add_parser("module", help="build one Android Soong module")
+    module.add_argument("name", help="Soong module name")
+    module.add_argument("--flavor", choices=FLAVORS, default="microg")
+    module.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
+    module.add_argument("--jobs", type=int, help="parallel build jobs")
+
+    system = sub.add_parser("system", help="build the selected complete Android product")
+    system.add_argument("--flavor", choices=FLAVORS, default="microg")
+    system.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
+    system.add_argument("--jobs", type=int, help="parallel build jobs")
+
+    iso = sub.add_parser("iso", help="package an existing kernel and system.img into an ISO")
+    iso.add_argument("output", type=Path)
+    iso.add_argument("--kernel", type=Path)
+    iso.add_argument("--system", type=Path)
+
+    release = sub.add_parser("release", help="build kernel, Android product and final ISO")
+    release.add_argument("output", type=Path)
+    release.add_argument("--flavor", choices=FLAVORS, default="microg")
+    release.add_argument("--profile", choices=PROFILES, default="full", help="hardware profile (default: full)")
+    release.add_argument("--jobs", type=int, help="parallel Android build jobs")
+
+    args = parser.parse_args()
+    top = (args.top or find_top(Path.cwd())).resolve()
+
+    if args.command == "doctor":
+        return doctor(top)
+
+    if args.command == "kernel":
+        env = os.environ.copy()
+        env.update(profile_environment(args.profile))
+        if args.jobs is not None:
+            if args.jobs < 1:
+                parser.error("--jobs must be >= 1")
+            env["KERNEL_JOBS"] = str(args.jobs)
+        run(["bash", str(DEVICE / "kernel/build_kernel.sh"), "all"], cwd=top, env=env)
+        return 0
+
+    if args.command in ("module", "system"):
+        jobs = args.jobs if args.jobs is not None else recommended_jobs()
+        if jobs < 1:
+            parser.error("--jobs must be >= 1")
+        android_build(top, args.flavor, args.name if args.command == "module" else None, jobs, args.profile)
+        return 0
+
+    def build_iso(output: Path, kernel_path: Path | None = None, system_path: Path | None = None) -> None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        command = ["python3", str(DEVICE / "iso/build_iso.py"), str(output)]
+        if kernel_path:
+            command += ["--kernel", str(kernel_path)]
+        if system_path:
+            command += ["--system", str(system_path)]
+        run(command, cwd=top)
+
+    if args.command == "iso":
+        build_iso(args.output.resolve(), args.kernel.resolve() if args.kernel else None, args.system.resolve() if args.system else None)
+        return 0
+
+    if args.command == "release":
+        jobs = args.jobs if args.jobs is not None else recommended_jobs()
+        if jobs < 1:
+            parser.error("--jobs must be >= 1")
+        kernel_env = os.environ.copy()
+        kernel_env.update(profile_environment(args.profile))
+        run(["bash", str(DEVICE / "kernel/build_kernel.sh"), "all"], cwd=top, env=kernel_env)
+        android_build(top, args.flavor, None, jobs, args.profile)
+        build_iso(args.output.resolve())
+        return 0
+
+    parser.error("unknown command")
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except subprocess.CalledProcessError as error:
+        print(f"build command failed with exit status {error.returncode}", file=sys.stderr)
+        raise SystemExit(error.returncode)

@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- LineageOS for PCs: projects on top of lineage-24.0 -->
+<!-- aiTRoiD_OS: independent Android/Linux PC OS assembled over an Android 17-compatible source baseline. -->
 <manifest>
   <remote name="pc" fetch="https://github.com/mateusseiboth" />
   <remote name="aitroid" fetch="https://github.com/TrKeyboarder" />
   <remote name="mnn-alibaba" fetch="https://github.com/alibaba" />
   <remote name="microg" fetch="https://github.com/lineageos4microg" />
 
-  <!-- Bağımsızlık: cihaz ağacı artık aiTRoiD_OS fork'unu gösterir. Diğer pc fork'ları
-       kademeli olarak aitroid remote'una geçirilecek (bkz. docs/GBOS_ENTEGRASYON.md). -->
+  <!-- Proje kimliği: aiTRoiD_OS bağımsız bir işletim sistemi projesidir. Kendi cihaz ağacı ve
+       seçilmiş platform bileşenleri bu manifest ile bağlanır; harici kaynaklar teknik bağımlılıklardır.
+       Aşağıdaki tekil kütüphane/sürücü fork'ları aiTRoiD_OS'un kendisinin fork olduğu anlamına gelmez. -->
 
   <!-- drm_hwcomposer that opens every DRM card that exists (UEFI: simpledrm was card0, the GPU is card1). -->
   <remove-project name="platform/external/drm_hwcomposer" />
@@ -21,7 +22,7 @@
   <!-- Cameras behind an Intel IPU6 (#130): upstream libcamera (simple pipeline, software ISP, Android camera HAL), built
        by aospext; AOSP's external/libcamera is ChromeOS' older copy, without the software ISP. Our changes are patches
        in camera/libcamera/patches, applied at build time (our fork of git.libcamera.org, branch lineage-pc, has them as commits). -->
-  <project path="external/libcamera-upstream" name="libcamera" remote="pc" revision="refs/tags/v0.8.0" />
+  <project path="external/libcamera-upstream" name="libcamera" remote="pc" revision="refs/tags/v0.8.0" groups="ipu6-camera" />
 
   <!-- Desktop UI (Googlebook-like): WM Shell/SystemUI and Launcher3 changes, overlays and flags. -->
   <remove-project name="LineageOS/android_frameworks_base" />
@@ -65,15 +66,15 @@
   <project path="packages/apps/PcTerminal" name="android_packages_apps_PcTerminal" remote="pc" revision="lineage-24.0" />
   <!-- Surface devices (forks of linux-surface/linux-surface and linux-surface/iptsd): the kernel takes
        some of its patches (kernel/build_kernel.sh); iptsd turns the IPTS touch screen's data into touch. -->
-  <project path="external/linux-surface" name="linux-surface" remote="pc" revision="master" />
-  <project path="external/iptsd" name="iptsd" remote="pc" revision="lineage-pc" />
+  <project path="external/linux-surface" name="linux-surface" remote="pc" revision="master" groups="surface" />
+  <project path="external/iptsd" name="iptsd" remote="pc" revision="lineage-pc" groups="surface" />
   <!-- Samsung Galaxy Book 12 (SM-W720): the OLED panel takes its brightness through DisplayPort AUX writes. Our fork of
        Teetoow's SamsungGalaxyBook12 (Aurelien Croc); patches/external/SamsungGalaxyBook12 adds its Android.bp. -->
-  <project path="external/SamsungGalaxyBook12" name="SamsungGalaxyBook12" remote="pc" revision="main" />
+  <project path="external/SamsungGalaxyBook12" name="SamsungGalaxyBook12" remote="pc" revision="main" groups="galaxybook" />
   <!-- Broadcom Wi-Fi: wl (broadcom-sta), the only driver of the 802.11ac BCM4352 and BCM4360 and of chips b43 has no
        firmware for. Our fork of joanbm/broadcom-wl-linux-mainline (Broadcom's tarball with patches for current
        kernels; the tarball itself is downloaded by kernel/build_wl.sh): adds the PCI ids wl claims and wlan0. -->
-  <project path="external/broadcom-wl" name="broadcom-wl-linux-mainline" remote="pc" revision="lineage-pc" />
+  <project path="external/broadcom-wl" name="broadcom-wl-linux-mainline" remote="pc" revision="lineage-pc" groups="broadcom-wl" />
   <!-- Linux apps: the Wayland compositor, one Android window per Linux window. -->
   <project path="packages/apps/PcWayland" name="android_packages_apps_PcWayland" remote="pc" revision="lineage-24.0" />
   <!-- Remote desktop: the RDP server behind Settings' switch, on FreeRDP's server library. -->

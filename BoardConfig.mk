@@ -1,3 +1,6 @@
+# Keep IPU6 camera support enabled for ordinary builds; the generic profile opts out explicitly.
+PC_ENABLE_IPU6_CAMERA ?= true
+
 TARGET_CPU_ABI := x86_64
 TARGET_ARCH := x86_64
 TARGET_ARCH_VARIANT := x86_64
@@ -62,6 +65,7 @@ BOARD_MESA3D_MESON_ARGS := \
 # v0.8.0) with its simple pipeline, software ISP and Android camera HAL, built by aospext. Our changes are the patches
 # in camera/libcamera/patches, applied to aospext's copy of the source. Left out while the project is not synced.
 # Host tools: python3 with jinja2, ply and yaml (code generators), openssl (signs the IPA module).
+ifeq ($(PC_ENABLE_IPU6_CAMERA),true)
 ifneq ($(wildcard external/libcamera-upstream/meson.build),)
 BOARD_BUILD_AOSPEXT_LIBCAMERA := true
 BOARD_LIBCAMERA_SRC_DIR := external/libcamera-upstream
@@ -102,6 +106,7 @@ BOARD_LIBCAMERA_EXTRA_TARGETS := \
     libetc:libcamera/ipa/ipa_softisp.so:libcamera/ipa:ipa_softisp.so: \
     libetc:libcamera/ipa/ipa_softisp.so.sign:libcamera/ipa:ipa_softisp.so.sign: \
     bin:libcamera/softisp_ipa_proxy:libcamera:softisp_ipa_proxy:
+endif
 endif
 
 BOARD_VENDOR_SEPOLICY_DIRS += device/pc/pc_x86_64/sepolicy/vendor

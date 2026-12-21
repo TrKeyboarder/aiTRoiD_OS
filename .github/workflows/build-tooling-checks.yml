@@ -1,0 +1,97 @@
+name: Build tooling checks
+
+on:
+  pull_request:
+    paths:
+      - "tools/aitroid-build"
+      - "BoardConfig.mk"
+      - "device.mk"
+      - "codec2/**"
+      - "iso/**"
+      - "kernel/**"
+      - "patches/apply.sh"
+      - "local_manifest.xml"
+      - ".github/workflows/build-tooling-checks.yml"
+  push:
+    branches:
+      - "build/**"
+    paths:
+      - "tools/aitroid-build"
+      - "BoardConfig.mk"
+      - "device.mk"
+      - "codec2/**"
+      - "iso/**"
+      - "kernel/**"
+      - "patches/apply.sh"
+      - "local_manifest.xml"
+      - ".github/workflows/build-tooling-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check Python build manager syntax
+        run: python3 -m py_compile tools/aitroid-build
+
+      - name: Check shell script syntax
+        run: |
+          bash -n kernel/build_kernel.sh
+          bash -n kernel/build_wl.sh
+          bash -n kernel/build_facetimehd.sh
+          bash -n kernel/build_vd55g0.sh
+          bash -n patches/apply.sh
+
+      - name: Validate manifest XML
+        run: python3 -c "import xml.etree.ElementTree as ET; ET.parse('local_manifest.xml')"
+
+      - name: Verify hardware profile defaults and exclusions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import runpy
+
+          env = runpy.run_path("tools/aitroid-build", run_name="aitroid_build_checks")
+          full = env["profile_environment"]("full")
+          generic = env["profile_environment"]("generic")
+          assert full["KERNEL_SURFACE"] == "1"
+          assert full["PC_ENABLE_SURFACE"] == "true"
+          assert generic["KERNEL_SURFACE"] == "0"
+          assert generic["PC_ENABLE_SURFACE"] == "false"
+          assert generic["PC_ENABLE_IPU6_CAMERA"] == "false"
+          assert generic["KERNEL_WL"] == "0"
+          assert generic["KERNEL_FACETIMEHD"] == "0"
+          assert generic["KERNEL_VD55G0"] == "0"
+
+          board = Path("BoardConfig.mk").read_text()
+          product = Path("device.mk").read_text()
+          render_nodes = Path("codec2/service/PcRenderNodes.cpp").read_text()
+          render_header = Path("codec2/service/PcRenderNodes.h").read_text()
+          codec2_policy = Path("codec2/service/sepolicy/hal_codec2_pc.te").read_text()
+          assert "PC_ENABLE_IPU6_CAMERA ?= true" in board
+          assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in board
+          assert "ifeq ($(PC_ENABLE_SURFACE),true)" in product
+          assert "ifeq ($(PC_ENABLE_GALAXYBOOK),true)" in product
+          assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in product
+          assert 'opendir("/dev/dri")' in render_nodes
+          assert 'kRenderPrefix[] = "renderD"' in render_nodes
+          assert "kFirstRenderMinor" not in render_nodes
+          assert "renderD128..135" not in render_header
+          assert "findPanelDevicePath" in render_nodes
+          assert '"/sys/class/drm/card*-eDP-*/status"' in render_nodes
+          assert '"/sys/class/drm/card*-LVDS-*/status"' in render_nodes
+          assert '"/sys/class/drm/card*-DSI-*/status"' in render_nodes
+          assert "if (hasConnectedPanel)" in render_nodes
+          assert "nodes.front()" in render_nodes
+          assert "Never silently switch to a" in render_nodes
+          assert "panelDevice.empty()" in render_nodes
+          assert "allow hal_codec2_pc sysfs:dir search;" in codec2_policy
+          assert "allow hal_codec2_pc sysfs:file r_file_perms;" in codec2_policy
+          assert "allow hal_codec2_pc sysfs:lnk_file read;" in codec2_policy
+          PY

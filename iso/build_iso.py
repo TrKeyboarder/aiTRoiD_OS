@@ -358,34 +358,43 @@ PERSIST_BLOCK = 4096
 PERSIST_RECORD_MAX = 1 << 20
 
 
-def persist_template(work):
-    """The template's bytes: b'PCX1', the size (u64), then (offset u64, length u32, bytes) for each run of
-    non-zero blocks, up to a zero length. pc-init writes the records into a new file and leaves the rest
-    as zeros."""
+def persist_template(work, destination):
+    """Write the PCX1 template directly to disk; memory use stays bounded to one block/chunk."""
     img = work / 'persist.ext4'
     with open(img, 'wb') as f:
         f.truncate(PERSIST_FS_BYTES)
     subprocess.run(['mke2fs', '-q', '-F', '-t', 'ext4', '-b', str(PERSIST_BLOCK), '-i', '16384', '-I', '256',
                     '-L', 'data', '-O', 'encrypt', '-E', 'lazy_itable_init=1,lazy_journal_init=1', str(img)],
                    check=True)
-    data = img.read_bytes()
-    img.unlink()
+
     zero = bytes(PERSIST_BLOCK)
-    out = [b'PCX1', struct.pack('<Q', PERSIST_FS_BYTES)]
-    runs, start = [], None
-    for off in range(0, len(data), PERSIST_BLOCK):
-        is_data = data[off:off + PERSIST_BLOCK] != zero
-        if start is not None and (not is_data or off - start >= PERSIST_RECORD_MAX):
-            runs.append((start, off))
-            start = None
-        if is_data and start is None:
-            start = off
-    if start is not None:
-        runs.append((start, len(data)))
-    for begin, end in runs:
-        out += [struct.pack('<QI', begin, end - begin), data[begin:end]]
-    out.append(struct.pack('<QI', 0, 0))
-    return b''.join(out)
+
+    def append_run(payload, output, begin, end):
+        output.write(struct.pack('<QI', begin, end - begin))
+        payload.seek(begin)
+        remaining = end - begin
+        while remaining:
+            chunk = payload.read(min(1 << 20, remaining))
+            if not chunk:
+                raise OSError(f'unexpected end of persistent image at offset {end - remaining}')
+            output.write(chunk)
+            remaining -= len(chunk)
+
+    with open(img, 'rb') as scan, open(img, 'rb') as payload, open(destination, 'wb') as output:
+        output.write(b'PCX1' + struct.pack('<Q', PERSIST_FS_BYTES))
+        runs_start = None
+        for off in range(0, PERSIST_FS_BYTES, PERSIST_BLOCK):
+            is_data = scan.read(PERSIST_BLOCK) != zero
+            if runs_start is not None and (not is_data or off - runs_start >= PERSIST_RECORD_MAX):
+                append_run(payload, output, runs_start, off)
+                runs_start = None
+            if is_data and runs_start is None:
+                runs_start = off
+        if runs_start is not None:
+            append_run(payload, output, runs_start, PERSIST_FS_BYTES)
+        output.write(struct.pack('<QI', 0, 0))
+
+    img.unlink()
 
 
 def build_initrd(out, work):
@@ -394,7 +403,7 @@ def build_initrd(out, work):
     root = work / 'initrd'
     root.mkdir()
     (root / PERSIST_TEMPLATE).parent.mkdir()
-    (root / PERSIST_TEMPLATE).write_bytes(persist_template(work))
+    persist_template(work, root / PERSIST_TEMPLATE)
     subprocess.run(['cc', '-static', '-O2', '-Wall', '-Wextra', '-Werror', '-o', str(root / 'init'),
                     str(HERE.parent / 'initrd/pc_init.c')], check=True)
     sys.path.insert(0, str(HERE.parent / 'initrd'))

@@ -1,3 +1,7 @@
+# Default to the complete hardware set for direct lunch/m builds; the build manager overrides these per profile.
+PC_ENABLE_SURFACE ?= true
+PC_ENABLE_GALAXYBOOK ?= true
+
 # Hardware-independent pieces of the PC build. Drivers, HALs and init come in later steps.
 PRODUCT_CHARACTERISTICS := desktop
 PRODUCT_USE_DYNAMIC_PARTITION_SIZE := true
@@ -61,9 +65,9 @@ PRODUCT_VENDOR_PROPERTIES += debug.mesa.nouveau.use.zink=false
 # and init restarts the PC with "netbpfload-missing" (#94, #118). 10 s only matters when the node is late.
 PRODUCT_VENDOR_PROPERTIES += apexd.config.dm_create.timeout=10000
 
-# Media codecs through the AIDL Codec2 HAL, the only one the media.swcodec APEX registers. The framework
-# picks HIDL unless told otherwise, finds no store, and is left with the in-process AAC decoder: no video
-# decoder at all (YouTube: "There was a problem while playing").
+# Media codecs use AIDL: the PC GPU codec store (IComponentStore/pc) is an AIDL service, and the
+# media.swcodec APEX registers Google's software codecs as IComponentStore/software. The framework
+# enumerates both; software codecs remain available when no supported GPU decoder is found.
 PRODUCT_VENDOR_PROPERTIES += media.c2.hal.selection=aidl
 # Video on the GPU's video engine (codec2/): the service lists what the GPU's driver does, next to the
 # software codecs.
@@ -260,10 +264,11 @@ PRODUCT_PACKAGES += \
     pc-radios.sh \
     pc-oled.sh \
     android.hardware.bluetooth-service.default
-# Brightness of the Samsung Galaxy Book 12's OLED panel (lights/pc-oled.sh): the tool is our fork of Teetoow's
-# (external/SamsungGalaxyBook12, patches/apply.sh adds its Android.bp), built when that project is in the tree.
+# Brightness of the Samsung Galaxy Book 12's OLED panel (lights/pc-oled.sh).
+ifeq ($(PC_ENABLE_GALAXYBOOK),true)
 ifneq ($(wildcard external/SamsungGalaxyBook12/Android.bp),)
 PRODUCT_PACKAGES += pc-oled-brightness
+endif
 endif
 PRODUCT_VENDOR_PROPERTIES += \
     wifi.interface=wlan0 \
@@ -329,22 +334,18 @@ APPLE_KBD_PRODUCTS := 0223 0224 0225 0230 0231 0232 0236 0237 0238 023f 0240 024
 PRODUCT_COPY_FILES += $(foreach id,$(APPLE_KBD_PRODUCTS),\
     device/pc/pc_x86_64/touch/idc/apple-kbd-backlight.idc:$(TARGET_COPY_OUT_VENDOR)/usr/idc/Vendor_05ac_Product_$(id).idc)
 
-# Touch screens and pens of Surface devices with Intel IPTS: iptsd (external/iptsd, our fork of
-# linux-surface's) turns the raw data of the kernel's IPTS and ITHC drivers into touches through uinput.
-# pc-iptsd.sh finds the touch screen's hidraw node at boot (touch/); other PCs skip it.
+# Surface-only input helpers. Generic PCs omit IPTS/Type Cover services and their source dependency.
+ifeq ($(PC_ENABLE_SURFACE),true)
 PRODUCT_PACKAGES += \
     pc-iptsd.sh \
     pc-iptsd.rc \
     iptsd \
     iptsd-check-device \
     iptsd.conf \
-    iptsd-presets
-
-# The Surface Go 2's Type Cover touchpad back in touchpad mode when it is left as a mouse (touch/pc-typecover.sh,
-# #238); other PCs skip it.
-PRODUCT_PACKAGES += \
+    iptsd-presets \
     pc-typecover.sh \
     pc-typecover.rc
+endif
 
 # Cameras: USB webcams through the external camera HAL.
 PRODUCT_PACKAGES += android.hardware.camera.provider-V1-external-service
@@ -357,6 +358,7 @@ PRODUCT_COPY_FILES += \
 # Cameras behind an Intel IPU6 (#130): libcamera's camera HAL (BoardConfig.mk builds it with aospext) behind LineageOS'
 # AIDL provider for camera HAL modules (ICameraProvider/internal/0), which loads camera.<ro.hardware.camera>.so.
 # libcamera-cam is libcamera's cam tool, for testing from a root shell with the provider stopped.
+ifeq ($(PC_ENABLE_IPU6_CAMERA),true)
 ifneq ($(wildcard external/libcamera-upstream/meson.build),)
 PRODUCT_PACKAGES += \
     android.hardware.camera.provider-service.lineage \
@@ -373,6 +375,7 @@ PRODUCT_COPY_FILES += \
     device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov5693.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov5693.yaml \
     device/pc/pc_x86_64/camera/libcamera/ipa/softisp/ov13858.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/ov13858.yaml \
     external/libcamera-upstream/src/ipa/softisp/data/uncalibrated.yaml:$(TARGET_COPY_OUT_VENDOR)/etc/libcamera/ipa/softisp/uncalibrated.yaml
+endif
 endif
 
 # Installer, run from the live ISO: the PcInstaller app and its root service (packages/apps/PcInstaller).

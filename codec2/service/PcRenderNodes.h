@@ -43,8 +43,9 @@ std::string readDriverName(const char *node);
 bool isHwDecodeHeldBack(const char *node);
 
 /*
- * The first of /dev/dri/renderD128..135 the probe accepts, or nothing. TODO: with two GPUs the
- * component and gralloc may pick different ones, and the buffers then cannot be imported.
+ * The render node used by minigbm's GBM-Mesa allocator: the GPU driving a connected internal panel,
+ * or the first render-node candidate when there is no internal panel. A codec is not exposed when that GPU
+ * cannot do the requested work; falling back to another GPU can make its dma-bufs unimportable.
  */
 std::optional<PcRenderNode> findRenderNode(const PcNodeProbe &probe);
 

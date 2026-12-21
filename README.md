@@ -4,8 +4,8 @@
 
 **Cihazında yaşayan yerel AI ile Android + Linux masaüstü**
 
-aiTRoiD_OS; Android 17 / LineageOS 24.0 temelli, x86-64 PC'ler için **kaynaktan derlenen bağımsız** bir
-ROM'dur. Android uygulamaları ve Linux konteynerleri aynı masaüstünde yan yana açılır. Hedefimiz,
+aiTRoiD_OS; Android uygulama uyumluluğu için mevcut Android 17 platform kaynaklarından yararlanan,
+x86-64 PC'ler için **kendi mimarisi ve ürün kimliği olan bağımsız bir işletim sistemi projesidir**. Android uygulamaları ve Linux konteynerleri aynı masaüstünde yan yana açılır. Hedefimiz,
 eski ve düşük donanımlı laptop'larda (ör. 4 GB RAM, i5-5100U) stabil çalışan; sistemini kendi
 koruma, takip ve asistan yetenekleriyle yöneten bir masaüstüdür.
 
@@ -54,6 +54,8 @@ Ayrıntılar: [AI mimarisi](docs/AI_MIMARISI.md), [yetki katmanları](ai/POLICY.
 ## Derleme
 
 ```sh
+# Android 17 uyumlu platform kaynaklarını indirir; bu, aiTRoiD_OS'un proje kökeni değil teknik kaynak tabanıdır.
+# Bu komut yalnızca Android platform kaynak tabanını getirir; aiTRoiD_OS bu projenin çatalı değildir.
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
 curl -o .repo/local_manifests/aitroid.xml \
@@ -61,13 +63,36 @@ curl -o .repo/local_manifests/aitroid.xml \
 repo sync
 device/pc/pc_x86_64/patches/apply.sh
 
-. build/envsetup.sh
-lunch aitroid_microg-userdebug     # veya aitroid_gapps-userdebug
-m
+# Kaynak ağacını ve derleme makinesini kontrol et
+python3 device/pc/pc_x86_64/tools/aitroid-build doctor
+
+# Sadece kernel; artımlı çıktı korunur
+python3 device/pc/pc_x86_64/tools/aitroid-build kernel
+
+# Tek bir Soong modülü
+python3 device/pc/pc_x86_64/tools/aitroid-build module pc-bootlog
+
+# Tam Android ürünü (varsayılan microG; --flavor gapps seçilebilir)
+python3 device/pc/pc_x86_64/tools/aitroid-build system --flavor microg
+
+# Var olan kernel + system.img ile ISO paketle
+python3 device/pc/pc_x86_64/tools/aitroid-build iso out/aitroid-test.iso
+
+# Tam sürüm: kernel → Android → ISO
+python3 device/pc/pc_x86_64/tools/aitroid-build release out/aitroid.iso --flavor microg
 ```
 
-`local_manifest.xml` cihaz ağacını bu fork'a gösterir; diğer bileşenler kademeli olarak kendi
-fork'larımıza geçirilir.
+Derleme yöneticisi CPU/RAM durumuna göre muhafazakâr paralellik seçer; `--jobs N` ile
+manuel sınır verilebilir. Kernel tarafında `KERNEL_JOBS=N` de kullanılabilir.
+`--profile full` (varsayılan) tüm donanım desteklerini korur; `--profile generic` Surface,
+Galaxy Book 12 OLED, IPU6 kamera ve harici özel sürücüleri derleme dışı bırakır.
+Yeni bir generic kaynak ağacı için ilk `repo init` komutuna
+`--groups=default,-surface,-galaxybook,-ipu6-camera,-broadcom-wl` eklenmelidir.
+Mevcut checkout'ta bu seçim önceden indirilmiş kaynakları silmez.
+Komutlar mevcut `out/` ve kernel çıktılarını silmez; günlük geliştirmede `make clean`
+veya `rm -rf out` çalıştırılmaz. Ayrıntılar: [Derleme mimarisi](docs/BUILD.md).
+
+`local_manifest.xml`, aiTRoiD_OS'un kendi PC cihaz ağacını ve seçilmiş platform bileşenlerini Android kaynak ağacına bağlar. Harici projeler teknik bağımlılıklardır; aiTRoiD_OS'un ürün kimliğini veya proje soyunu belirlemez.
 
 ## Güncelleme
 
@@ -84,7 +109,4 @@ imanın kapsamındadır.
 
 ## Köken ve lisans
 
-Teknik temel LineageOS 24.0 ve LineageOS for PCs cihaz ağacından gelir; bağımlı projeler
-`local_manifest.xml` içinde listelenir. Bu repo, upstream belgeleri birebir kopyalamaz; kendi
-anlatımımızı ve kararlarımızı yukarıdaki belgelerde tutarız. Kaynak kodu Apache-2.0 (ayrıca belirtilen
-bileşenler kendi lisanslarına tabidir).
+aiTRoiD_OS bağımsız bir işletim sistemi projesidir. Android uygulama uyumluluğu, donanım desteği ve derleme altyapısı için mevcut açık kaynak Android bileşenlerinden ve seçilmiş PC platform projelerinden yararlanır. Bu teknik kaynakların kullanılması projeyi LineageOS, Android-x86 veya başka bir projenin çatalı yapmaz. Bağımlı projeler ve lisansları `local_manifest.xml` içinde izlenir. aiTRoiD_OS'un mimari kararları, entegrasyonları ve ürün yol haritası bu projeye aittir. Kaynak kodu Apache-2.0 (ayrıca belirtilen bileşenler kendi lisanslarına tabidir).
