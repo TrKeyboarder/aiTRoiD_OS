@@ -19,6 +19,7 @@ on:
       - "tools/aitroid-build"
       - "BoardConfig.mk"
       - "device.mk"
+      - "codec2/**"
       - "iso/**"
       - "kernel/**"
       - "patches/apply.sh"
@@ -81,4 +82,11 @@ jobs:
           assert 'kRenderPrefix[] = "renderD"' in render_nodes
           assert "kFirstRenderMinor" not in render_nodes
           assert "renderD128..135" not in render_header
+          assert "findPanelDevicePath" in render_nodes
+          assert '"/sys/class/drm/card*-eDP-*/status"' in render_nodes
+          assert '"/sys/class/drm/card*-LVDS-*/status"' in render_nodes
+          assert '"/sys/class/drm/card*-DSI-*/status"' in render_nodes
+          assert "if (hasConnectedPanel)" in render_nodes
+          assert "nodes.front()" in render_nodes
+          assert "falling back to a different GPU" in render_nodes
           PY
