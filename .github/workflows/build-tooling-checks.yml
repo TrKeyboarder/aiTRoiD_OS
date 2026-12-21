@@ -73,6 +73,7 @@ jobs:
           product = Path("device.mk").read_text()
           render_nodes = Path("codec2/service/PcRenderNodes.cpp").read_text()
           render_header = Path("codec2/service/PcRenderNodes.h").read_text()
+          codec2_policy = Path("codec2/service/sepolicy/hal_codec2_pc.te").read_text()
           assert "PC_ENABLE_IPU6_CAMERA ?= true" in board
           assert "ifeq ($(PC_ENABLE_IPU6_CAMERA),true)" in board
           assert "ifeq ($(PC_ENABLE_SURFACE),true)" in product
@@ -90,4 +91,7 @@ jobs:
           assert "nodes.front()" in render_nodes
           assert "Never silently switch to a" in render_nodes
           assert "panelDevice.empty()" in render_nodes
+          assert "allow hal_codec2_pc sysfs:dir search;" in codec2_policy
+          assert "allow hal_codec2_pc sysfs:file r_file_perms;" in codec2_policy
+          assert "allow hal_codec2_pc sysfs:lnk_file read;" in codec2_policy
           PY
